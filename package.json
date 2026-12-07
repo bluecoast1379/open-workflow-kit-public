@@ -18,13 +18,13 @@
     "adversarial-review",
     "six-commands"
   ],
-  "homepage": "https://github.com/bluecoast1379/open-workflow-kit#readme",
+  "homepage": "https://github.com/bluecoast1379/open-workflow-kit-public#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bluecoast1379/open-workflow-kit.git"
+    "url": "git+https://github.com/bluecoast1379/open-workflow-kit-public.git"
   },
   "bugs": {
-    "url": "https://github.com/bluecoast1379/open-workflow-kit/issues"
+    "url": "https://github.com/bluecoast1379/open-workflow-kit-public/issues"
   },
   "files": [
     "README.md",
