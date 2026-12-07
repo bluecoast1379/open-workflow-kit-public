@@ -1,6 +1,6 @@
 # 维护说明
 
-核心接口由统一入口 `owk.cjs` 与 `owk-project`、`owk-worktree`、`owk-verify`、`owk-review`、`owk-release`、`owk-incidents`、`release-secret-scan`、`workflow-storage`、`workflow-documents`、`workflow-doctor` 提供；`data-codec` 负责受限 YAML/JSON。确定性程序负责事实、证据与门禁，零模型调用；宿主 Agent 负责推理、实现和审查。
+核心接口由统一入口 `owk.cjs` 与 `owk-project`、`owk-worktree`、`owk-verify`、`owk-review`、`owk-release`、`owk-incidents`、`owk-harden`、`owk-smoke`、`release-secret-scan`、`workflow-storage`、`workflow-documents`、`workflow-doctor` 提供；`data-codec` 负责受限 YAML/JSON。确定性程序负责事实、证据与门禁，零模型调用；宿主 Agent 负责推理、实现和审查。
 
 仅维护 `schema_version: "3.0"` 架构。六入口来自 `command-manifest.yaml`，能力来自 `capability-map.json`。新增领域知识采用按需参考，避免膨胀常驻上下文。改动生成器时运行适配与安装测试；运行器变动检查快照准确性、跨 Agent 证据复用、异构审查门禁与多组件发布安全。
 

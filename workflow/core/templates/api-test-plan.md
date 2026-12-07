@@ -7,9 +7,9 @@
 
 | 项                  | 值                                                        |
 | ------------------- | --------------------------------------------------------- |
-| 任务定义            | version / hash                                            |
+| 关联工单 / 契约     | ticket_id / .owk/project.json 检查 ID                     |
 | Source fingerprint  | branch / commit / dirty                                   |
-| 目标环境            | test / staging；必须与 CLI 和 team-profile allowlist 一致 |
+| 目标环境            | test / staging；必须与 CLI 和 `allow_hosts` 一致          |
 | Base URL            | 只写环境变量名，如 `TEST_BASE_URL`                        |
 | 显式 host allowlist | 执行时用 `--allow-host` 传入 hostname                     |
 | fixture / seed      | 版本、构造 / 清理方式                                     |
@@ -65,10 +65,10 @@ node workflow/bin/run-api-tests.cjs \
   --output <runtime_root>/api-test-result.json
 ```
 
-执行结果要与 任务、输入、环境、fixture 与工具指纹 一起登记进 本地证据账本。runner 结果不回显 response body、JSON 实际值、私有 URL、请求 header 或凭证；失败摘要仍需二次确认脱敏。
+执行结果通过 `owk.cjs verify`（绑定输入快照、环境与运行器指纹）写入外部证据回执（`<v3_root>/receipts/`）。runner 结果不回显 response body、JSON 实际值、私有 URL、请求 header 或凭证；失败摘要仍需二次确认脱敏。
 
 ## 执行记录（执行器回填）
 
-| 用例    | AC ID  | 状态                                    | attempts | 断言摘要 | 本地证据账本 ref | 备注 |
+| 用例    | AC ID  | 状态                                    | attempts | 断言摘要 | 证据回执 run_id / ref | 备注 |
 | ------- | ------ | --------------------------------------- | -------- | -------- | ---------------- | ---- |
 | API-001 | AC-001 | PASS / FAIL / BLOCKED / NOT_RUN / STALE | 1        | 脱敏摘要 | 待填写           |      |

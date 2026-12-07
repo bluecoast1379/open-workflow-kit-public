@@ -1,10 +1,11 @@
 # 安装与升级
 
-Node.js ≥18。推荐通过已登录的 GitHub CLI 或已配置的 SSH 克隆：
+Node.js ≥18。公开仓库可直接通过 HTTPS 克隆（无需登录 GitHub）：
 
 ```bash
-gh repo clone bluecoast1379/open-workflow-kit-public
+git clone https://github.com/bluecoast1379/open-workflow-kit-public.git
 cd open-workflow-kit-public
+mkdir -p ../my-workspace
 node bin/init-workspace.cjs --target ../my-workspace --tools codex --yes
 ```
 
@@ -32,8 +33,8 @@ node bin/init-workspace.cjs --target ../my-workspace --tools codex --yes
 - `workflow/core/`：命令、执行策略、运行指南、按需能力、模板和 schema。
 - `workflow/bin/`：目标工作区可直接运行的统一入口 `owk.cjs` 与安全检查工具。
 - `workflow/team-profile.yaml`：可编辑的项目资料索引。
-- `workflow/config.json`：产物目录与外部运行状态配置。
-- 外部运行状态：默认写入工作区外 `.workflow-state/<repo>/v3/`（可通过 `OWK_STATE_HOME` 覆盖），不再在业务仓库新建 `workflow/local/`。
+- `workflow/WORKSPACE.md`、`workflow/TOOLCHAIN_MCP_PLAN.md`、`workflow/INSTALL_REPORT.md`：工作区说明、工具痕迹索引与安装报告。
+- 外部运行状态：默认写入 `~/.local/state/open-workflow-kit/<repo>-<hash>/v3/`（可通过 `workflow/runtime-store.json` 或绝对路径 `OWK_STATE_HOME` 覆盖，用 `owk.cjs storage` 查询），不再在业务仓库新建 `workflow/local/`。
 
 探测到工具配置不代表连接已就绪。只在任务需要时校验实际执行器和权限，缺失无关资料不妨碍开发。
 
@@ -48,6 +49,6 @@ node bin/init-workspace.cjs --target ../my-workspace --tools codex --upgrade --y
 
 更新时 `--tools` 表示期望启用的完整工具集合，未选工具的未修改受管理入口会清理，自定义文件保留。预览列出具体路径。
 
-本版（`schema_version: "3.0"`）不提供 v2 历史架构迁移。安装器遇到旧架构安装记录会在写入前退出。需要从 v2 升级时，先备份并清理旧安装元数据，再按 v3 全新安装；外部 `.workflow-state/` 中的历史 v2 任务自动保留为只读归档，不与 `v3/` 冲突。
+本版（`schema_version: "3.0"`）不提供 v2 历史架构迁移。安装器遇到旧架构安装记录会在写入前退出。需要从 v2 升级时，先备份并清理旧安装元数据，再按 v3 全新安装；外部状态目录（默认 `~/.local/state/open-workflow-kit/`，或自定义 `runtime-store` 目录）中的历史 v2 任务自动保留为只读归档，不与 `v3/` 冲突。
 
 中断后重跑相同更新命令即可恢复。若恢复发现外部修改，会保留用户文件并报告具体冲突；不要为恢复强行覆盖用户内容。

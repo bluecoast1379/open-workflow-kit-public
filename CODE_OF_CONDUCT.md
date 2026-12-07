@@ -1,6 +1,6 @@
 # 行为准则
 
-> **English:** Be professional, respectful and focused on the problem. No harassment, personal attacks, discrimination, or publishing other people's private information, credentials or business data. Maintainers may edit, hide or close content that violates this code and may restrict repeat offenders.
+> **English:** Be professional, respectful and focused on the problem. No harassment, personal attacks, discrimination, or publishing other people's private information, credentials or business data. Maintainers may edit, hide or close content that violates this code and may restrict repeat offenders. To report a violation privately, open a details-free issue using the "Contact maintainer privately" template.
 
 ## 基本标准
 

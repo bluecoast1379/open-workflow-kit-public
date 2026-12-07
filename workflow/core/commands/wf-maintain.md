@@ -12,7 +12,7 @@
 | -------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | 扫描缺陷池或将反复踩坑硬化进目标仓库   | [runtime/hardening.md](../runtime/hardening.md)                                       | `owk.cjs harden scan` / `propose` / `prove-red` / `verify` / `close`；独立分支先红后绿，待人工审批合 `prod`。 |
 | 查看或安全回收已合入/过期托管 Worktree | [runtime/worktrees.md](../runtime/worktrees.md)                                       | `owk.cjs worktree list` / `prune --merged-only`；不留下孤儿临时构建目录。                                     |
-| 查看线上定时烟测告警状态或重置熔断     | [runtime/smoke.md](../runtime/smoke.md)                                               | `owk.cjs smoke status` / `reset --reason "..."`；核查熔断告警并人工复位。                                     |
+| 查看线上定时烟测告警状态或重置熔断     | [runtime/smoke.md](../runtime/smoke.md)                                               | `owk.cjs smoke status` / `reset --fingerprint <fp> --reason "..."`；核查熔断告警并人工复位。                  |
 | 入口不出现、安装状态或契约合法性诊断   | [quality/discovery.md](../quality/discovery.md)                                       | `owk.cjs doctor --root <目录>`；只读巡检 7 平台入口、存储与 `.owk/project.json`。                             |
 | 诊断运行故障需领域线索                 | [capabilities/runtime-evidence-triage.md](../capabilities/runtime-evidence-triage.md) | 按故障范围读取证据；需要业务修复且已有授权时切开发分支实施。                                                  |
 

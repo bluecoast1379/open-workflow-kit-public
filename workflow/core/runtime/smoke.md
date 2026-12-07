@@ -8,7 +8,7 @@
 2. **连续确认防抖（`confirm_count`，默认 `2`）**：首次失败标记为 `suspected`（`should_open_ticket: false`，`action: "recheck_to_confirm"`），不惊动控制面或开单；连续失败达到 `confirm_count` 才确认告警。
 3. **指纹冷却（`cooldown_minutes`，默认 `60`）**：同一 `pattern_fingerprint` 确认告警后写入 `incidents/incidents.jsonl`（触发 `scheduled_smoke_alert`）并输出结构化 `ticket_payload`；冷却期内重复失败自动抑制为 `cooling_down`，杜绝告警风暴。
 4. **自动修复熔断（`max_auto_fix`，默认 `2`）**：控制面每次发起自动修复前调用 `owk smoke attempt` 计数；达到上限后直接熔断（`status: "escalated_human"`、`escalate_human: true`、退出码 `3`），停止自动重试并升级人工。
-5. **自动恢复与人工重置**：探针恢复通过后自动归零连续失败与自动修复计数并标记 `recovered: true`；人工介入也可通过 `owk smoke reset --reason "..."` 重置熔断状态。
+5. **自动恢复与人工重置**：探针恢复通过后自动归零连续失败与自动修复计数并标记 `recovered: true`；人工介入也可通过 `owk smoke reset --fingerprint <fp> --reason "..."` 重置熔断状态。
 
 ## 命令
 

@@ -40,17 +40,17 @@ GitHub Copilot Prompt Files 仍可能受 IDE、版本或预览开关影响，因
 
 ## 单一事实源
 
-所有命令 ID、中文标题、描述、参数提示、Skill slug 和实现闸门标记来自 `workflow/core/command-manifest.yaml`。初始化器必须遍历 `manifest.commands`，不能硬编码命令数量，也不能让某个平台漏生成新命令。
+所有命令 ID、中文标题、描述、参数提示与 Skill slug 来自 `workflow/core/command-manifest.yaml`。初始化器必须遍历 `manifest.commands`，不能硬编码命令数量，也不能让某个平台漏生成新命令。
 
 生成入口如下：
 
-- Codex：根 `AGENTS.md`、总入口 Skill、每命令 Skill 和 `agents/openai.yaml` 展示元数据；`invocation_style` 为 `skill_picker_fuzzy`，不生成项目级 `.codex/prompts/`。
-- Claude Code：`CLAUDE.md`、每命令 `.claude/commands/`、总入口 Skill。
+- Codex：根 `AGENTS.md`、每命令 Skill 和 `agents/openai.yaml` 展示元数据；`invocation_style` 为 `skill_picker_fuzzy`，不生成项目级 `.codex/prompts/`。
+- Claude Code：根 `AGENTS.md`、`CLAUDE.md` 和每命令 `.claude/commands/`。
 - Cursor：始终规则和每命令纯 Markdown `.cursor/commands/`。
 - GitHub Copilot：仓库指令和每命令 `.github/prompts/*.prompt.md`。
-- CodeBuddy：项目规则和每命令 `.codebuddy/commands/`；命令禁止模型隐式调用，且不声明宽泛 `allowed-tools`。
+- CodeBuddy：根 `AGENTS.md`、项目规则和每命令 `.codebuddy/commands/`；不声明宽泛 `allowed-tools`。
 - Kiro：始终 steering、每命令 manual steering、每命令 CLI Skill。
-- Trae：每命令只生成 `.trae/commands/`；总工作流 Skill 单独保留，不生成重复阶段 Skill 或 `.trae-cn/` 项目镜像。
+- Trae：根 `AGENTS.md` 和每命令 `.trae/commands/`；不生成重复阶段 Skill 或 `.trae-cn/` 项目镜像。
 
 ## 自动一致性与人工验收
 
