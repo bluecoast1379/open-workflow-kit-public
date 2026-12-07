@@ -276,6 +276,7 @@ test('04 部署后自动安全回收 Worktree：同步/异步收敛生效、保�
     assert.deepEqual(dep1.worktree_cleanup.kept_candidates, [{ path: dirtyOrphanCand, reason: 'dirty_worktree' }]);
     assert.equal(dep1.worktree_cleanup.candidate_scan_error, null);
     assert.equal(dep1.worktree_cleanup.git_prune_skipped, false);
+    assert.equal(dep1.worktree_cleanup.git_prune_error, null);
     assert.deepEqual(dep1.receipt.worktree_cleanup.kept_candidates, [{ path: dirtyOrphanCand, reason: 'dirty_worktree' }]);
     const keptReasons = new Map(dep1.worktree_cleanup.kept.map(k => [k.branch, k.reason]));
     assert.equal(keptReasons.get('dev-merged-dirty'), 'dirty_worktree');
@@ -342,7 +343,74 @@ test('04 部署后自动安全回收 Worktree：同步/异步收敛生效、保�
     assert.equal(typeof depScanErr.worktree_cleanup.candidate_scan_error, 'string');
     assert.match(depScanErr.worktree_cleanup.candidate_scan_error, /EACCES/);
     assert.equal(depScanErr.worktree_cleanup.git_prune_skipped, true);
+    assert.equal(depScanErr.worktree_cleanup.git_prune_error, null);
     assert.match(depScanErr.worktree_cleanup.notice || '', /候选目录根目录扫描失败/);
+
+    // Verify partial-success receipts via reconcilePostVerify:
+    // (a) repo-wide git worktree prune returns 128 -> status 'error' (NOT 'completed') + git_prune_error propagated
+    // (b) empty orphan removed + git prune ran, then worktrees.json write fails with ENOSPC ->
+    //     status 'error', truthful removed_count=1 & git_prune_skipped=false, explicit partial-cleanup message
+    writeContract({ hostPost: true });
+    git('add', '.owk/project.json');
+    git('commit', '-qm', 'host post_deploy for partial-success cleanup tests');
+    assert.equal((await release.check(repo, { action: 'deploy' })).passed, true);
+    const depPartialA = await release.deploy(repo, { force: true });
+    assert.notEqual(depPartialA.delivery_status, 'deployed');
+    assert.equal(depPartialA.worktree_cleanup, null);
+    const recGitPruneErr = release.reconcilePostVerify(
+      p,
+      'post_deploy',
+      { passed: true, exit_code: 0, checks: [{ check_id: 'post-ui', status: 'pass', run_id: 'vr-partial-a' }] },
+      {
+        execRoot: repo,
+        runGit: (cwd, args) => {
+          if (args[0] === 'worktree' && args[1] === 'prune') {
+            return { status: 128, stdout: '', stderr: 'fatal: simulated deploy git prune failure' };
+          }
+          return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+        }
+      }
+    );
+    assert.equal(recGitPruneErr.delivery_status, 'deployed');
+    assert.equal(recGitPruneErr.worktree_cleanup.status, 'error');
+    assert.equal(recGitPruneErr.worktree_cleanup.git_prune_skipped, false);
+    assert.match(recGitPruneErr.worktree_cleanup.git_prune_error || '', /simulated deploy git prune failure/);
+    assert.match(recGitPruneErr.worktree_cleanup.notice || '', /git_prune_error/);
+
+    // (b) ENOSPC on worktrees.json write-back after deleting an empty orphan candidate
+    const depPartialB = await release.deploy(repo, { force: true });
+    assert.notEqual(depPartialB.delivery_status, 'deployed');
+    assert.equal(depPartialB.worktree_cleanup, null);
+    const emptyOrphanForEnospc = path.join(p.worktreesRoot, '_candidate-deploy-empty-enospc');
+    fs.mkdirSync(emptyOrphanForEnospc, { recursive: true });
+    const regFile = path.join(p.v3Root, 'worktrees.json');
+    const origRenameSync = fs.renameSync;
+    let recWriteErr;
+    try {
+      fs.renameSync = (from, to) => {
+        if (path.resolve(String(to)) === path.resolve(regFile)) {
+          const err = new Error('ENOSPC: no space left on device');
+          err.code = 'ENOSPC';
+          throw err;
+        }
+        return origRenameSync.call(fs, from, to);
+      };
+      recWriteErr = release.reconcilePostVerify(
+        p,
+        'post_deploy',
+        { passed: true, exit_code: 0, checks: [{ check_id: 'post-ui', status: 'pass', run_id: 'vr-partial-b' }] },
+        { execRoot: repo }
+      );
+    } finally {
+      fs.renameSync = origRenameSync;
+    }
+    assert.equal(recWriteErr.delivery_status, 'deployed');
+    assert.equal(recWriteErr.worktree_cleanup.status, 'error');
+    assert.match(recWriteErr.worktree_cleanup.error || '', /部分目录可能已被清理，请核对 git worktree list 与外部状态目录/);
+    assert.equal(recWriteErr.worktree_cleanup.removed_count, 1, 'partial receipt must report actual removed_count=1');
+    assert.equal(recWriteErr.worktree_cleanup.git_prune_skipped, false, 'partial receipt must report actual git_prune_skipped=false');
+    assert.equal(recWriteErr.worktree_cleanup.git_prune_error, null);
+    assert.equal(fs.existsSync(emptyOrphanForEnospc), false);
 
     // Opt-out via release.auto_prune_worktrees = false
     writeContract({ autoPrune: false });
@@ -362,6 +430,7 @@ test('04 部署后自动安全回收 Worktree：同步/异步收敛生效、保�
     assert.equal(dep3.worktree_cleanup.reason, 'disabled_by_contract');
     assert.equal(dep3.worktree_cleanup.candidate_scan_error, null);
     assert.equal(dep3.worktree_cleanup.git_prune_skipped, false);
+    assert.equal(dep3.worktree_cleanup.git_prune_error, null);
     assert.equal(fs.existsSync(wtOptOut.path), true);
   } finally {
     if (prevMinAge === undefined) delete process.env.OWK_CANDIDATE_MIN_AGE_MS;

@@ -385,6 +385,7 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
       kept_candidates: [],
       candidate_scan_error: null,
       git_prune_skipped: false,
+      git_prune_error: null,
       unmanaged_worktrees: [],
       cleaned_at: new Date().toISOString()
     };
@@ -397,11 +398,14 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
       mergedOnly: true,
       cleanOnly: true,
       requireCommits: true,
-      excludePaths: [targetRoot, process.cwd()]
+      excludePaths: [targetRoot, process.cwd()],
+      ...(typeof options.runGit === 'function' ? { runGit: options.runGit } : {})
     });
+    const gitPruneError = pruned.git_prune_error ?? null;
     return {
       enabled: true,
-      status: 'completed',
+      status: gitPruneError ? 'error' : 'completed',
+      ...(gitPruneError ? { error: gitPruneError } : {}),
       removed_count: pruned.removed_count,
       reclaimed_bytes: pruned.reclaimed_bytes,
       removed: pruned.removed,
@@ -414,23 +418,26 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
       kept_candidates: pruned.kept_candidates || [],
       candidate_scan_error: pruned.candidate_scan_error ?? null,
       git_prune_skipped: pruned.git_prune_skipped === true,
+      git_prune_error: gitPruneError,
       ...(pruned.notice ? { notice: pruned.notice } : {}),
       unmanaged_worktrees: pruned.unmanaged_worktrees,
       cleaned_at: new Date().toISOString()
     };
   } catch (error) {
+    const partial = error?.partialCleanup || null;
     return {
       enabled: true,
       status: 'error',
       error: io.redact(error?.message || String(error)),
-      removed_count: 0,
-      reclaimed_bytes: 0,
-      removed: [],
-      kept: [],
-      kept_candidates: [],
-      candidate_scan_error: null,
-      git_prune_skipped: true,
-      unmanaged_worktrees: [],
+      removed_count: partial ? partial.removed_count : 0,
+      reclaimed_bytes: partial ? partial.reclaimed_bytes : 0,
+      removed: partial ? partial.removed : [],
+      kept: partial ? partial.kept : [],
+      kept_candidates: partial ? partial.kept_candidates : [],
+      candidate_scan_error: partial ? (partial.candidate_scan_error ?? null) : null,
+      git_prune_skipped: partial ? (partial.git_prune_skipped === true) : true,
+      git_prune_error: partial ? (partial.git_prune_error ?? null) : null,
+      unmanaged_worktrees: partial ? partial.unmanaged_worktrees : [],
       cleaned_at: new Date().toISOString()
     };
   }

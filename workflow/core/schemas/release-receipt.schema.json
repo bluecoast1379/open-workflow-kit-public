@@ -58,6 +58,7 @@
         },
         "candidate_scan_error": { "type": ["string", "null"], "minLength": 1 },
         "git_prune_skipped": { "type": "boolean" },
+        "git_prune_error": { "type": ["string", "null"], "minLength": 1 },
         "notice": { "type": "string", "minLength": 1 },
         "unmanaged_worktrees": { "type": "array" },
         "cleaned_at": { "type": "string", "format": "date-time" }

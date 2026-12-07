@@ -7,10 +7,14 @@ const storage = require('./workflow-storage.cjs');
 
 const PROTECTED_BRANCHES = new Set(['main', 'master', 'prod', 'test']);
 const DEFAULT_CANDIDATE_MIN_AGE_MS = 10 * 60 * 1000;
+const DEFAULT_NESTED_SCAN_MAX_DEPTH = 12;
+const DEFAULT_NESTED_SCAN_MAX_ENTRIES = 200000;
 const SKIP_GIT_PRUNE_REASONS = new Set([
   'unverifiable',
   'locked',
   'has_nested_git',
+  'has_submodule_modules',
+  'scan_incomplete',
   'unreadable',
   'locked_or_unverifiable_offline',
   'remove_failed',
@@ -47,18 +51,21 @@ function saveRegistry(p, reg) {
 }
 
 function listGitWorktrees(repoRoot, gitFn = runGit) {
-  const res = gitFn(repoRoot, ['worktree', 'list', '--porcelain']);
+  const res = gitFn(repoRoot, ['worktree', 'list', '--porcelain', '-z']);
   if (!res || res.status !== 0) return { ok: false, items: [] };
+  const stdout = String(res.stdout || '');
+  if (stdout.length > 0 && !stdout.includes('\0')) return { ok: false, items: [] };
   const items = [];
   let current = null;
-  for (const line of String(res.stdout || '').split(/\r?\n/)) {
-    if (!line.trim()) {
+  for (const record of stdout.split('\0')) {
+    if (record === '') {
       if (current) items.push(current);
       current = null;
       continue;
     }
-    const [key, ...rest] = line.split(' ');
-    const val = rest.join(' ');
+    const sepIdx = record.indexOf(' ');
+    const key = sepIdx === -1 ? record : record.slice(0, sepIdx);
+    const val = sepIdx === -1 ? '' : record.slice(sepIdx + 1);
     if (key === 'worktree') current = { path: val, head: null, branch: null, detached: false, prunable: false, locked: false };
     else if (current && key === 'HEAD') current.head = val;
     else if (current && key === 'branch') current.branch = val.replace(/^refs\/heads\//, '');
@@ -105,6 +112,29 @@ function statGitEntry(dir) {
   }
 }
 
+function pathExistsOnDisk(targetPath) {
+  if (!targetPath) return true;
+  try {
+    fs.lstatSync(targetPath);
+    return true;
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return false;
+    return true;
+  }
+}
+
+function resolvePositiveIntLimit(rawValue, envName, fallback) {
+  const input = rawValue !== undefined ? rawValue : (envName ? process.env[envName] : undefined);
+  if (input === undefined || input === null) return fallback;
+  if (typeof input === 'number') {
+    return Number.isSafeInteger(input) && input >= 1 ? input : fallback;
+  }
+  const trimmed = String(input).trim();
+  if (!trimmed || !/^\d+$/.test(trimmed)) return fallback;
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : fallback;
+}
+
 function resolveCandidateMinAgeMs(rawValue) {
   const input = rawValue !== undefined ? rawValue : process.env.OWK_CANDIDATE_MIN_AGE_MS;
   if (input === undefined || input === null) return DEFAULT_CANDIDATE_MIN_AGE_MS;
@@ -118,11 +148,43 @@ function resolveCandidateMinAgeMs(rawValue) {
 }
 
 function inspectWorktreeClean(wtPath, gitFn = runGit) {
-  const res = gitFn(wtPath, ['status', '--porcelain', '--untracked-files=normal']);
+  const res = gitFn(wtPath, ['-c', 'status.showUntrackedFiles=normal', 'status', '--porcelain', '--untracked-files=normal']);
   if (!res || res.status !== 0) return { clean: false, reason: 'unverifiable' };
   return String(res.stdout || '').trim().length === 0
     ? { clean: true, reason: null }
     : { clean: false, reason: 'dirty_worktree' };
+}
+
+function inspectWorktreeSubmoduleModules(wtPath, gitFn = runGit) {
+  const res = gitFn(wtPath, ['rev-parse', '--git-dir']);
+  if (!res || res.status !== 0) return { status: 'unverifiable' };
+  const rawGitDir = String(res.stdout || '').replace(/\r?\n$/, '');
+  if (!rawGitDir) return { status: 'unverifiable' };
+  const gitDir = path.isAbsolute(rawGitDir) ? rawGitDir : path.resolve(wtPath, rawGitDir);
+  const modulesDir = path.join(gitDir, 'modules');
+  try {
+    const stat = fs.lstatSync(modulesDir);
+    if (stat.isDirectory() || stat.isSymbolicLink()) {
+      return { status: 'has_submodule_modules' };
+    }
+    return { status: 'ok' };
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return { status: 'ok' };
+    return { status: 'unreadable' };
+  }
+}
+
+function removeCleanWorktreeSafely(repoRoot, wtPath, gitFn = runGit) {
+  const preRemove = inspectWorktreeClean(wtPath, gitFn);
+  if (!preRemove.clean) {
+    return { removed: false, reason: preRemove.reason };
+  }
+  const rmRes = gitFn(repoRoot, ['worktree', 'remove', wtPath]);
+  if (!rmRes || rmRes.status !== 0 || fs.existsSync(wtPath)) {
+    const postCheck = inspectWorktreeClean(wtPath, gitFn);
+    return { removed: false, reason: postCheck.clean ? null : postCheck.reason };
+  }
+  return { removed: true, reason: null };
 }
 
 function isWorktreeClean(wtPath, gitFn = runGit) {
@@ -156,8 +218,8 @@ function isInsideDir(parentDir, childPath) {
 }
 
 function inspectNonGitDir(dir, options = {}) {
-  const maxDepth = Number.isInteger(options.maxDepth) && options.maxDepth >= 1 ? options.maxDepth : 4;
-  const maxEntries = Number.isInteger(options.maxEntries) && options.maxEntries >= 1 ? options.maxEntries : 1000;
+  const maxDepth = resolvePositiveIntLimit(options.maxDepth, 'OWK_NESTED_SCAN_MAX_DEPTH', DEFAULT_NESTED_SCAN_MAX_DEPTH);
+  const maxEntries = resolvePositiveIntLimit(options.maxEntries, 'OWK_NESTED_SCAN_MAX_ENTRIES', DEFAULT_NESTED_SCAN_MAX_ENTRIES);
   const ignoreRootGit = options.ignoreRootGit === true;
   let rootEntries;
   try {
@@ -168,11 +230,16 @@ function inspectNonGitDir(dir, options = {}) {
   if (rootEntries.length === 0) return { status: 'empty' };
 
   const queue = [{ dir, entries: rootEntries, depth: 1 }];
+  let head = 0;
   let scanned = 0;
-  while (queue.length > 0 && scanned < maxEntries) {
-    const current = queue.shift();
+  let hitLimit = false;
+  while (head < queue.length) {
+    const current = queue[head++];
     let entries = current.entries;
     if (!entries) {
+      if (scanned >= maxEntries) {
+        return { status: 'scan_incomplete' };
+      }
       try {
         entries = fs.readdirSync(current.dir, { withFileTypes: true });
       } catch {
@@ -184,13 +251,20 @@ function inspectNonGitDir(dir, options = {}) {
         if (ignoreRootGit && current.depth === 1) continue;
         return { status: 'contains_git' };
       }
+      if (scanned >= maxEntries) {
+        return { status: 'scan_incomplete' };
+      }
       scanned += 1;
-      if (scanned >= maxEntries) break;
-      if (!entry.isSymbolicLink() && entry.isDirectory() && current.depth < maxDepth) {
-        queue.push({ dir: path.join(current.dir, entry.name), entries: null, depth: current.depth + 1 });
+      if (!entry.isSymbolicLink() && entry.isDirectory()) {
+        if (current.depth < maxDepth) {
+          queue.push({ dir: path.join(current.dir, entry.name), entries: null, depth: current.depth + 1 });
+        } else {
+          hitLimit = true;
+        }
       }
     }
   }
+  if (hitLimit) return { status: 'scan_incomplete' };
   return { status: 'non_empty' };
 }
 
@@ -223,6 +297,15 @@ function listUnmanagedWorktrees(repoRoot, p, managedEntries, gitFn = runGit) {
 function isMergedInto(repoRoot, branch, target, gitFn = runGit) {
   if (!branch || !branchExists(repoRoot, branch, gitFn) || !branchExists(repoRoot, target, gitFn)) return false;
   return gitFn(repoRoot, ['merge-base', '--is-ancestor', branch, target]).status === 0;
+}
+
+function isCommitMergedInto(repoRoot, commit, target, gitFn = runGit) {
+  if (!commit || !branchExists(repoRoot, target, gitFn)) return { ok: false, merged: false };
+  const res = gitFn(repoRoot, ['merge-base', '--is-ancestor', commit, target]);
+  if (!res) return { ok: false, merged: false };
+  if (res.status === 0) return { ok: true, merged: true };
+  if (res.status === 1) return { ok: true, merged: false };
+  return { ok: false, merged: false };
 }
 
 function sanitizeSlug(value) {
@@ -461,11 +544,11 @@ async function verifyCandidate(root, options = {}) {
 // - Reports worktreesRoot readdir failures via scanError instead of silently swallowing them.
 // - Excludes all registry entry paths (including valid/dangling symlinks) BEFORE inspecting.
 // - Never throws on top-level symlinks (records reason 'symlink') or unreadable entries ('unreadable').
-// - Skips fresh directories newer than OWK_CANDIDATE_MIN_AGE_MS (default 10 min) with reason 'recent'.
-// - Never deletes anything if `git worktree list --porcelain` fails (records 'unverifiable').
+// - Heuristic guard: skips fresh directories newer than OWK_CANDIDATE_MIN_AGE_MS (default 10 min) with reason 'recent'.
+// - Never deletes anything if `git worktree list --porcelain -z` fails (records 'unverifiable').
 // - Any git-worktree-related candidate (exact match, nested inside/containing a registered
-//   worktree, or has a .git entry) only removes clean, unlocked, nested-git-free exact-match
-//   worktrees via plain `git worktree remove` (never forced, never recursively unlinked).
+//   worktree, or has a .git entry) only removes clean, unlocked, nested-git-free, submodule-free
+//   exact-match worktrees via plain `git worktree remove` after re-checking clean status (never forced, never recursively unlinked).
 // - Non-git orphan directories are removed via `fs.rmdirSync` ONLY when empty; non-empty
 //   directories are always preserved for manual inspection.
 function sweepCandidateDirs(repoRoot, p, options = {}) {
@@ -473,6 +556,10 @@ function sweepCandidateDirs(repoRoot, p, options = {}) {
   const gitFn = typeof options.runGit === 'function' ? options.runGit : runGit;
   const minAgeMs = resolveCandidateMinAgeMs(options.candidateMinAgeMs);
   const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
+  const scanLimits = {
+    maxDepth: options.nestedScanMaxDepth,
+    maxEntries: options.nestedScanMaxEntries
+  };
   const excludeSet = options.excludeSet instanceof Set
     ? options.excludeSet
     : new Set((options.excludePaths || []).filter(Boolean).flatMap(item => [normalizeEntryPath(item), normalizeComparablePath(item)]));
@@ -583,16 +670,11 @@ function sweepCandidateDirs(repoRoot, p, options = {}) {
           keptCandidates.push({ path: full, reason: 'unverifiable' });
           continue;
         }
-        const status = inspectWorktreeClean(full, gitFn);
-        if (!status.clean) {
-          keptCandidates.push({ path: full, reason: status.reason });
-          continue;
-        }
         if (exactLive.locked) {
           keptCandidates.push({ path: full, reason: 'locked' });
           continue;
         }
-        const nestedCheck = inspectNonGitDir(full, { ignoreRootGit: true });
+        const nestedCheck = inspectNonGitDir(full, { ...scanLimits, ignoreRootGit: true });
         if (nestedCheck.status === 'contains_git') {
           keptCandidates.push({ path: full, reason: 'has_nested_git' });
           continue;
@@ -601,13 +683,35 @@ function sweepCandidateDirs(repoRoot, p, options = {}) {
           keptCandidates.push({ path: full, reason: 'unreadable' });
           continue;
         }
+        const submodCheck = inspectWorktreeSubmoduleModules(full, gitFn);
+        if (submodCheck.status === 'has_submodule_modules') {
+          keptCandidates.push({ path: full, reason: 'has_submodule_modules' });
+          continue;
+        }
+        if (submodCheck.status === 'unreadable') {
+          keptCandidates.push({ path: full, reason: 'unreadable' });
+          continue;
+        }
+        if (submodCheck.status === 'unverifiable') {
+          keptCandidates.push({ path: full, reason: 'unverifiable' });
+          continue;
+        }
+        if (nestedCheck.status === 'scan_incomplete') {
+          keptCandidates.push({ path: full, reason: 'scan_incomplete' });
+          continue;
+        }
 
         const bytes = dirSizeBytes(full);
+        const status = inspectWorktreeClean(full, gitFn);
+        if (!status.clean) {
+          keptCandidates.push({ path: full, reason: status.reason });
+          continue;
+        }
+
         if (!dryRun) {
-          const rmRes = gitFn(repoRoot, ['worktree', 'remove', full]);
-          if (!rmRes || rmRes.status !== 0 || fs.existsSync(full)) {
-            const recheck = inspectWorktreeClean(full, gitFn);
-            keptCandidates.push({ path: full, reason: recheck.reason || 'unverifiable' });
+          const rmResult = removeCleanWorktreeSafely(repoRoot, full, gitFn);
+          if (!rmResult.removed) {
+            keptCandidates.push({ path: full, reason: rmResult.reason || 'unverifiable' });
             continue;
           }
         }
@@ -616,7 +720,7 @@ function sweepCandidateDirs(repoRoot, p, options = {}) {
         continue;
       }
 
-      const dirCheck = inspectNonGitDir(full);
+      const dirCheck = inspectNonGitDir(full, scanLimits);
       if (dirCheck.status === 'empty') {
         if (!dryRun) {
           try {
@@ -644,6 +748,11 @@ function sweepCandidateDirs(repoRoot, p, options = {}) {
         continue;
       }
 
+      if (dirCheck.status === 'scan_incomplete') {
+        keptCandidates.push({ path: full, reason: 'scan_incomplete' });
+        continue;
+      }
+
       keptCandidates.push({ path: full, reason: 'not_a_git_worktree' });
     } catch {
       keptCandidates.push({ path: full, reason: 'unreadable' });
@@ -653,7 +762,14 @@ function sweepCandidateDirs(repoRoot, p, options = {}) {
   return { removed, keptCandidates, reclaimedBytes, scanError: null };
 }
 
-function buildPruneNotice({ kept = [], keptCandidates = [], candidateScanError = null, gitPruneSkipped = false } = {}) {
+function buildPruneNotice({
+  kept = [],
+  keptCandidates = [],
+  candidateScanError = null,
+  gitPruneSkipped = false,
+  hasPrunableExistingWorktree = false,
+  gitPruneError = null
+} = {}) {
   const candReasons = new Set(keptCandidates.map(item => item.reason));
   const managedReasons = new Set(kept.map(item => item.reason));
   const candLabels = {
@@ -661,6 +777,8 @@ function buildPruneNotice({ kept = [], keptCandidates = [], candidateScanError =
     symlink: '符号链接候选条目',
     recent: '近期活跃候选目录（未满最小清理时长）',
     has_nested_git: '含嵌套 .git/子模块的候选目录',
+    has_submodule_modules: '含子模块元数据（modules/）的候选目录',
+    scan_incomplete: '嵌套扫描超限（扫描不完整）的候选目录',
     unreadable: '无法读取或扫描出错的候选目录',
     not_a_git_worktree: '非空非 Git 候选目录（仅空目录自动清理）',
     unverifiable: '无法验证状态或嵌套的候选目录'
@@ -668,8 +786,11 @@ function buildPruneNotice({ kept = [], keptCandidates = [], candidateScanError =
   const managedLabels = {
     symlink: '符号链接托管条目',
     locked_or_unverifiable_offline: '已锁定或离线无法验证的托管条目',
+    head_not_merged: '实际 HEAD 尚未合入 prod 的托管条目',
     locked: '已锁定的托管条目',
     has_nested_git: '含嵌套 .git/子模块的托管条目',
+    has_submodule_modules: '含子模块元数据（modules/）的托管条目',
+    scan_incomplete: '嵌套扫描超限（扫描不完整）的托管条目',
     unreadable: '无法读取的托管条目',
     unverifiable: '无法验证状态的托管条目',
     remove_failed: '移除失败的托管条目'
@@ -700,7 +821,14 @@ function buildPruneNotice({ kept = [], keptCandidates = [], candidateScanError =
     parts.push('候选目录根目录扫描失败（扫描不完整，详见 candidate_scan_error）');
   }
   if (gitPruneSkipped) {
-    parts.push('已跳过全仓 git worktree prune 以保留受保护/不可验证条目的 Git 登记与暂存区');
+    parts.push(
+      hasPrunableExistingWorktree
+        ? '已跳过全仓 git worktree prune（检测到标记 prunable 但目录仍在磁盘的登记，已保留 Git 登记与暂存区）'
+        : '已跳过全仓 git worktree prune 以保留受保护/不可验证条目的 Git 登记与暂存区'
+    );
+  }
+  if (gitPruneError) {
+    parts.push('全仓 git worktree prune 执行失败（详见 git_prune_error）');
   }
 
   return parts.length ? parts.join('；') : undefined;
@@ -773,6 +901,32 @@ function pruneUnlocked(repoRoot, p, options = {}) {
       kept.push({ ...entry, reason: 'unmerged_into_prod' });
       continue;
     }
+    if (mergedOnly) {
+      const headGitEntry = statGitEntry(entry.path);
+      if (headGitEntry.unreadable) {
+        kept.push({ ...entry, reason: 'unreadable' });
+        continue;
+      }
+      if (!headGitEntry.stat || headGitEntry.stat.isSymbolicLink()) {
+        kept.push({ ...entry, reason: 'unverifiable' });
+        continue;
+      }
+      const headRes = gitFn(entry.path, ['rev-parse', 'HEAD']);
+      const actualHead = headRes && headRes.status === 0 ? String(headRes.stdout || '').trim() : '';
+      if (!actualHead) {
+        kept.push({ ...entry, reason: 'unverifiable' });
+        continue;
+      }
+      const headMerged = isCommitMergedInto(repoRoot, actualHead, 'prod', gitFn);
+      if (!headMerged.ok) {
+        kept.push({ ...entry, reason: 'unverifiable' });
+        continue;
+      }
+      if (!headMerged.merged) {
+        kept.push({ ...entry, reason: 'head_not_merged' });
+        continue;
+      }
+    }
     if (requireCommits) {
       const branchHead = getBranchHead(repoRoot, entry.branch, gitFn);
       if (entry.base_commit && branchHead && branchHead === entry.base_commit) {
@@ -784,6 +938,12 @@ function pruneUnlocked(repoRoot, p, options = {}) {
         continue;
       }
     }
+    if (!registryLiveRes || !registryLiveRes.ok) {
+      kept.push({ ...entry, reason: 'unverifiable' });
+      continue;
+    }
+
+    let bytes;
     if (cleanOnly) {
       const gitEntry = statGitEntry(entry.path);
       if (gitEntry.unreadable) {
@@ -794,17 +954,8 @@ function pruneUnlocked(repoRoot, p, options = {}) {
         kept.push({ ...entry, reason: 'unverifiable' });
         continue;
       }
-      const cleanStatus = inspectWorktreeClean(entry.path, gitFn);
-      if (!cleanStatus.clean) {
-        kept.push({ ...entry, reason: cleanStatus.reason });
-        continue;
-      }
       if (!isInsideDir(p.worktreesRoot, entry.path)) {
         kept.push({ ...entry, reason: 'remove_failed' });
-        continue;
-      }
-      if (!registryLiveRes || !registryLiveRes.ok) {
-        kept.push({ ...entry, reason: 'unverifiable' });
         continue;
       }
       const matchedLive = registryLiveByPath.get(entryKey);
@@ -816,7 +967,11 @@ function pruneUnlocked(repoRoot, p, options = {}) {
         kept.push({ ...entry, reason: 'locked' });
         continue;
       }
-      const nestedCheck = inspectNonGitDir(entry.path, { ignoreRootGit: true });
+      const nestedCheck = inspectNonGitDir(entry.path, {
+        ignoreRootGit: true,
+        maxDepth: options.nestedScanMaxDepth,
+        maxEntries: options.nestedScanMaxEntries
+      });
       if (nestedCheck.status === 'contains_git') {
         kept.push({ ...entry, reason: 'has_nested_git' });
         continue;
@@ -825,14 +980,38 @@ function pruneUnlocked(repoRoot, p, options = {}) {
         kept.push({ ...entry, reason: 'unreadable' });
         continue;
       }
+      const submodCheck = inspectWorktreeSubmoduleModules(entry.path, gitFn);
+      if (submodCheck.status === 'has_submodule_modules') {
+        kept.push({ ...entry, reason: 'has_submodule_modules' });
+        continue;
+      }
+      if (submodCheck.status === 'unreadable') {
+        kept.push({ ...entry, reason: 'unreadable' });
+        continue;
+      }
+      if (submodCheck.status === 'unverifiable') {
+        kept.push({ ...entry, reason: 'unverifiable' });
+        continue;
+      }
+      if (nestedCheck.status === 'scan_incomplete') {
+        kept.push({ ...entry, reason: 'scan_incomplete' });
+        continue;
+      }
+      bytes = dirSizeBytes(entry.path);
+      const cleanStatus = inspectWorktreeClean(entry.path, gitFn);
+      if (!cleanStatus.clean) {
+        kept.push({ ...entry, reason: cleanStatus.reason });
+        continue;
+      }
+    } else {
+      bytes = dirSizeBytes(entry.path);
     }
 
-    const bytes = dirSizeBytes(entry.path);
     if (!dryRun) {
       if (cleanOnly) {
-        const rmRes = gitFn(repoRoot, ['worktree', 'remove', entry.path]);
-        if (!rmRes || rmRes.status !== 0 || fs.existsSync(entry.path)) {
-          kept.push({ ...entry, reason: 'remove_failed' });
+        const rmResult = removeCleanWorktreeSafely(repoRoot, entry.path, gitFn);
+        if (!rmResult.removed) {
+          kept.push({ ...entry, reason: rmResult.reason || 'remove_failed' });
           continue;
         }
       } else if (isInsideDir(p.worktreesRoot, entry.path)) {
@@ -851,28 +1030,82 @@ function pruneUnlocked(repoRoot, p, options = {}) {
     registryPathSet,
     runGit: gitFn,
     candidateMinAgeMs: options.candidateMinAgeMs,
-    nowMs: options.nowMs
+    nowMs: options.nowMs,
+    nestedScanMaxDepth: options.nestedScanMaxDepth,
+    nestedScanMaxEntries: options.nestedScanMaxEntries
   });
   removed.push(...candidateSweep.removed);
   reclaimedBytes += candidateSweep.reclaimedBytes;
   const keptCandidates = candidateSweep.keptCandidates;
   const candidateScanError = candidateSweep.scanError;
 
+  const prePruneLiveRes = listGitWorktrees(repoRoot, gitFn);
+  const dryRemovedPaths = dryRun
+    ? new Set(removed.map(item => normalizeEntryPath(item.path)))
+    : null;
+  const hasPrunableExistingWorktree = prePruneLiveRes.ok
+    && prePruneLiveRes.items.some(item => {
+      if (!item.prunable) return false;
+      if (dryRemovedPaths && dryRemovedPaths.has(normalizeEntryPath(item.path))) return false;
+      return pathExistsOnDisk(item.path);
+    });
+
   const gitPruneSkipped = Boolean(candidateScanError)
     || Boolean(registryLiveRes && !registryLiveRes.ok)
+    || !prePruneLiveRes.ok
+    || hasPrunableExistingWorktree
     || keptCandidates.some(item => SKIP_GIT_PRUNE_REASONS.has(item.reason))
     || kept.some(item => SKIP_GIT_PRUNE_REASONS.has(item.reason));
 
+  let gitPruneError = null;
   if (!dryRun) {
     if (!gitPruneSkipped) {
-      gitFn(repoRoot, ['worktree', 'prune']);
+      const pruneRes = gitFn(repoRoot, ['worktree', 'prune']);
+      if (!pruneRes || pruneRes.status !== 0) {
+        const rawDetail = (pruneRes?.stderr || pruneRes?.stdout || pruneRes?.error?.message || `exit_code=${pruneRes?.status ?? 'unknown'}`).trim();
+        gitPruneError = io.redact(rawDetail || 'git worktree prune failed');
+      }
     }
     reg.worktrees = kept.map(({ reason, ...rest }) => rest);
-    saveRegistry(p, reg);
+    try {
+      saveRegistry(p, reg);
+    } catch (error) {
+      const detail = io.redact(error?.message || String(error));
+      const wrapped = new Error(`写回 worktrees 注册表失败（部分目录可能已被清理，请核对 git worktree list 与外部状态目录）: ${detail}`);
+      wrapped.code = error?.code || 'WORKTREE_REGISTRY_WRITE_FAILED';
+      let unmanagedOnErr = [];
+      try {
+        unmanagedOnErr = listUnmanagedWorktrees(repoRoot, p, kept, gitFn);
+      } catch {}
+      wrapped.partialCleanup = {
+        removed_count: removed.length,
+        reclaimed_bytes: reclaimedBytes,
+        removed,
+        kept: kept.map(item => ({
+          id: item.id,
+          branch: item.branch,
+          path: item.path,
+          reason: item.reason
+        })),
+        kept_candidates: keptCandidates,
+        candidate_scan_error: candidateScanError,
+        git_prune_skipped: gitPruneSkipped,
+        git_prune_error: gitPruneError,
+        unmanaged_worktrees: unmanagedOnErr
+      };
+      throw wrapped;
+    }
   }
 
   const unmanagedWorktrees = listUnmanagedWorktrees(repoRoot, p, dryRun ? reg.worktrees : kept, gitFn);
-  const notice = buildPruneNotice({ kept, keptCandidates, candidateScanError, gitPruneSkipped });
+  const notice = buildPruneNotice({
+    kept,
+    keptCandidates,
+    candidateScanError,
+    gitPruneSkipped,
+    hasPrunableExistingWorktree,
+    gitPruneError
+  });
 
   return {
     schema_version: '3.0',
@@ -887,9 +1120,10 @@ function pruneUnlocked(repoRoot, p, options = {}) {
     kept_candidates: keptCandidates,
     candidate_scan_error: candidateScanError,
     git_prune_skipped: gitPruneSkipped,
+    git_prune_error: gitPruneError,
     unmanaged_worktrees: unmanagedWorktrees,
     ...(notice ? { notice } : {}),
-    exit_code: 0
+    exit_code: gitPruneError ? 2 : 0
   };
 }
 
@@ -906,5 +1140,9 @@ module.exports = {
   prune,
   pruneUnlocked,
   sweepCandidateDirs,
+  inspectNonGitDir,
+  inspectWorktreeClean,
+  inspectWorktreeSubmoduleModules,
+  listGitWorktrees,
   requireGitRepo
 };
