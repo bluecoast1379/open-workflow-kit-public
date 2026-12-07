@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+*.tgz
+
+# Local installation in the toolkit repository (source remains in bin/ and workflow/core/).
+/workflow/bin/
+/workflow/config.json
+/workflow/team-profile.yaml
+/workflow/README.md
+/workflow/WORKSPACE.md
+/workflow/TOOLCHAIN_MCP_PLAN.md
+/workflow/INSTALL_REPORT.md
+/workflow/INITIALIZATION_QUESTIONS.md
+/workflow/local/
+/workflow/.open-workflow-kit-*

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-workflow-kit.local/schemas/review-verdict.schema.json",
+  "title": "OWK v3 Heterogeneous Review Verdict",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "review_id",
+    "author",
+    "reviewer",
+    "heterogeneous",
+    "verdict",
+    "summary",
+    "blast_radius",
+    "findings",
+    "recorded_at"
+  ],
+  "properties": {
+    "schema_version": { "const": "3.0" },
+    "review_id": { "type": "string", "minLength": 1 },
+    "ticket_id": { "type": ["string", "null"] },
+    "base_commit": { "type": ["string", "null"] },
+    "target_commit": { "type": ["string", "null"] },
+    "snapshot_sha256": { "type": "string", "minLength": 1 },
+    "author": {
+      "type": "object",
+      "required": ["agent", "model"],
+      "properties": {
+        "agent": { "type": "string", "minLength": 1 },
+        "model": { "type": "string", "minLength": 1 }
+      }
+    },
+    "reviewer": {
+      "type": "object",
+      "required": ["agent", "model"],
+      "properties": {
+        "agent": { "type": "string", "minLength": 1 },
+        "model": { "type": "string", "minLength": 1 }
+      }
+    },
+    "heterogeneous": { "const": true },
+    "verdict": { "enum": ["approved", "changes_requested"] },
+    "open_important_count": { "type": "integer", "minimum": 0 },
+    "summary": { "type": "string", "minLength": 1 },
+    "blast_radius": { "type": "array" },
+    "findings": { "type": "array" },
+    "recorded_at": { "type": "string", "format": "date-time" }
+  }
+}

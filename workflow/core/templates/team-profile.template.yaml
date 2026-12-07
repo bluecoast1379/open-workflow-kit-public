@@ -1,0 +1,9 @@
+# 按任务需要读取；可自行补充团队约定。
+schema_version: "3.0"
+workflow_mode: "lightweight"
+enabled_tools: []
+repositories: []
+source_index: {}
+toolchain: {}
+# 可选 Agent 参考：见 workflow/core/guides/agent-applications.md；未配置时关闭。
+# agent_applications: { enabled: false, preferences: {}, references: {} }

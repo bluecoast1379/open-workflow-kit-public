@@ -1,0 +1,11 @@
+# Merge this hook into the target repository's existing configuration; do not replace other hooks.
+repos:
+  - repo: local
+    hooks:
+      - id: release-secret-index
+        name: scan staged snapshot for secrets
+        # Replace the tool location with a pinned project tool or shared installation path.
+        entry: node /absolute/installed/workflow/bin/check-release-secrets.cjs --root . --mode staged
+        language: system
+        pass_filenames: false
+        always_run: true

@@ -1,0 +1,99 @@
+# 3.2.0
+
+- **M3 线上定时烟测与监控告警闭环（`bin/owk-smoke.cjs` & `owk.cjs smoke`）**：
+  - 新增 `smoke run` / `ingest` / `attempt` / `status` / `reset` 子命令，直接复用 `.owk/project.json` 的 `smoke` 套件或零配置只读探针 `--cmd`，拒绝 `idempotent: false` 检查并强制禁用缓存。
+  - **防抖 + 冷却 + 熔断状态机**：默认连续 2 次失败才确认告警并输出结构化 `ticket_payload` 与 `scheduled_smoke_alert` 缺陷信号；默认 60 分钟同指纹冷却抑制告警风暴；默认最多 2 轮自动修复（`smoke attempt` 计数），超限熔断升级人工（退出码 `3`，`escalate_human: true`）。
+  - 探针恢复通过后自动归零状态并标记 `recovered: true`；支持外部监控告警（`smoke ingest`）接入与人工熔断重置（`smoke reset`）。
+  - 新增 `smoke-report.schema.json`、`workflow/core/runtime/smoke.md` 与专项测试 `test/smoke-loop-v3.cjs`。
+
+# 3.1.0
+
+- **M2 教训硬化完整闭环（`bin/owk-harden.cjs` & `owk.cjs harden`）**：
+  - 新增完整生命周期子命令：`harden propose`、`harden list`、`harden prove-red`、`harden verify`、`harden close`，并与既有 `harden record` / `harden scan` 打通。
+  - **四级梯子硬约束**：`architecture_or_type` > `lint_with_fix_hint` > `regression_test` > `rule_or_doc`（选择最低层强制 `--rationale`）。
+  - **先红后绿证明与权限边界**：前三层强制先 `prove-red` 证明新增防护能拦截反例（拒绝假绿），修复后经 `harden verify` 跑绿防护与项目回归套件并产出人工审批包；硬拦截 `prod` / `main` 直接硬化（退出码 `3`），强制 `auto_merge_prod: false`、`requires_human_approval: true`。
+  - **事件驱动提醒与复发回归检测**：`verify` 失败与 `review` 打回即时返回 `hardening_alerts`；已 `merged` 提案若同指纹在关闭后复发，`harden scan` 自动升格为 `status: "regressed"`、`priority: "critical"`。
+  - 新增 `hardening-proposal.schema.json`、专项测试 `test/hardening-v3.cjs` 及 `demo.cjs` 红→绿硬化演示。
+
+# 3.0.0
+
+- **架构升级与大减法（schema_version 3.0，干净切割）**：移除 Figma/Sketch/Axure/HTML 原型导出子系统与重型 `owk-task` 任务/评测/散文知识库；保留 6 个编号入口与 7 平台项目级适配，转向「控制面无关」的确定性工程闭环底座（纯协议、零模型调用）。
+- **版本化项目契约与 Zero-Config Fallback**：新增 `.owk/project.json` 契约与 `owk init-project` 脚手架，未配置仓库支持 `--cmd` 零配置验证；v3 运行态隔离在外部 `.workflow-state/<repo>/v3/`，历史 v2 状态保留只读归档。
+- **托管 Worktree 隔离**：新增 `owk worktree create / list / verify-candidate / prune`，终结手工临时构建目录堆积。
+- **跨 Agent 实测验证与去噪指纹**：Git 仓库快照遵守 `.gitignore`；环境指纹仅绑定显式 `env_keys` 与运行时，彻底解决跨 Agent/终端证据失效；宿主 `begin` 立即可见且支持 `runtime:`/`docs:` 引用。
+- **异构对抗审查门禁**：新增 `owk review record / gate`，硬校验 `author !== reviewer`、当前 `HEAD` 快照、可证实 `important` 发现与 `blast_radius`。
+- **多组件发布与密钥门禁升级**：新增 `owk release check / deploy / rollback` 支持多步骤多产物管道、原子暂存与命令/宿主后置检查自动收敛；密钥扫描补齐无引号 YAML 与 Bearer Token 检出，兼容 macOS BSD `tar` 安全 PAX 头与 `git archive` 全局 PAX 头，并输出安全结构化错误码。
+- **缺陷池与教训硬化入口**：失败验证、审查打回与发布烟测异常自动写入外部 `incidents/`，通过 `owk harden scan` 按结构优先四级梯子输出硬化提案。
+- **基础 Bug 清零**：修复 glob `**`/尾斜杠、对象递归值脱敏、YAML 块标量、`team-profile` `tech_stack` 拼写、升级基线刷新、7 平台 `doctor`、API Runner 键序与无 `type` Schema 校验、有界流式日志哈希及 macOS `/tmp` 路径兼容。
+
+# 2.6.2
+
+- 发布产物单文件与解压成员上限提高到 256 MiB，支持内置 Node 等原生运行时；保持源码 64 MiB、总量 512 MiB 和嵌套 6 层限制。
+- 大文件仍完整扫描 UTF-8 与 UTF-16LE，不截断或跳过；增加大文件尾部凭据、压缩成员及超限阻断回归。
+
+# 2.6.1
+
+- 验收以代码仓库内的测试、配置和可执行契约为准；测试、构建和 CI 不依赖外部过程文档。
+- 开发、测试、发布入口按需读取验收依赖边界；保留安全、发布与证据有效性检查，增加安装和独立运行回归验证。
+
+# 2.6.0
+
+- 所有工具统一使用带编号的入口名 `wf-00plan` … `wf-05maintain`：Codex 以 `$wf-02build` 调用，Claude Code、Cursor、CodeBuddy、Trae 改为 `/wf-02build`（原 `/wf-build`）；Copilot、Kiro 原已使用编号名。
+- 升级会清理旧版生成且未修改的 `/wf-plan` 等命令文件，用户改过的保留。文档、诊断提示与核心命令标题同步改为编号名。
+
+# 2.5.2
+
+- 同时启用 Codex 与其他工具时，根 AGENTS.md 并列各自真实入口名（如 `$wf-00plan`（Codex）/ `/wf-plan`），不再只按单一平台渲染。
+- 升级保留 team-profile.yaml 用户内容时仍同步 enabled_tools，避免后续升级按旧工具集生成。
+
+# 2.5.1
+
+- 开发收尾要求提交并推送对应分支，重新核对本地与远端提交一致；明确冲突、推送受阻及文档仓库处理规则。
+- 开发入口与生成的 AGENTS.md 引用同一收尾规则，保留按需读取结构。
+
+# 2.5.0
+
+- 增加无扩展名白名单的提交/源码/全历史秘密扫描，敏感文件和 Token 检查不回显内容。
+- 支持最终目录、ZIP/IPA、tar/gzip、嵌套镜像层和二进制 plist；不支持、损坏、加密或超限输入失败关闭。
+- release-check 绑定 Git 提交、产物 SHA-256、交付配置和规则；deploy/rollback 强制复验并使用固定产物副本。
+- 工具自身提交钩子、CI、发布包已接入检查；业务 CI 按需接入同一 CLI。
+
+# 2.4.0
+
+- 运行状态默认保存到独立本地目录，按工作副本隔离；检查 cwd 和代码范围不变。
+- 新增 storage 查询与 migrate-state 校验迁移，保留任务版本绑定、证据账本和旧日志引用。
+- 项目文档配置可保存在外部 project-config.json；新安装不创建 workflow/local。
+- 安装冲突候选保存到外部状态目录；旧运行数据由显式迁移处理，不作为退役模板删除。
+
+# 2.3.0
+
+- 六入口增加明确触发和排除边界；当前入口内的必要子步骤不重复激活其他 Skill。
+- 主入口与运行/质量指南改为条件路由，按需读取操作文档；保留自动发现和小任务直接处理。
+
+# 2.2.0
+
+- 六入口增加需求质量、覆盖分析、意图偏差审查、按影响澄清、原始症状复验和安装诊断。
+- 可选 quality/bug 字段保持小任务兼容；真实证据决定通过。Codex 专属生成入口显示 $ 调用语法。
+
+# Changelog
+
+## 2.1.0 — 2026-10-06
+
+- 审查收尾与验证结果分离，保留意图历史与版本冲突检查。
+- 结构化继续决策、确定性失败复用、有界恢复上下文。
+- 完整脱敏命令日志与模型展示上限分离。
+- 经验候选、效果证据、版本历史、替代与受保护回滚；有界知识检索。
+
+## 2.0.0 — 2026-09-08
+
+- 六个独立入口：plan、design、build、test、deploy、maintain；支持自然语言调用。
+- 以任务目标、范围、不变量和有效验收证据驱动连续实现与验证。
+- 按需上下文、依赖证据复用、有限诊断日志及宿主真实 usage 统计。
+- 操作持久化和中断恢复，非幂等结果未知时先核对；API 保留逐次重试结果。
+- 发布准备、真实部署、后续检查与回滚分别记录。
+- 七平台适配，23 份按需领域参考，保留 API 与多格式原型交付。
+- 安装事务、用户修改保护、三方合并和零写入预览。
+- 清除历史架构、编号命令、合同运行器、许可签名、规则包和迁移兼容。历史项目需重新接入。
+- 私有 GitHub Release 分发 tarball、提交清单和 SHA256SUMS；无公共 npm 发布。
+
+此前版本保留在 Git 历史和对应 Release 中。

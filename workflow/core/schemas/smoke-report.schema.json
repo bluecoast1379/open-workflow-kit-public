@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-workflow-kit.local/schemas/smoke-report.schema.json",
+  "title": "Open Workflow Kit v3 Scheduled Smoke Report",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "smoke_run_id",
+    "operation",
+    "env",
+    "policy",
+    "passed",
+    "escalate_human",
+    "tickets_to_open",
+    "results",
+    "checked_at",
+    "exit_code"
+  ],
+  "properties": {
+    "schema_version": { "const": "3.0" },
+    "smoke_run_id": { "type": "string", "pattern": "^smk-[a-f0-9]{12}$" },
+    "operation": { "const": "smoke.run" },
+    "env": { "type": "string", "minLength": 1 },
+    "policy": {
+      "type": "object",
+      "required": ["confirm_count", "cooldown_minutes", "max_auto_fix"],
+      "properties": {
+        "confirm_count": { "type": "integer", "minimum": 1 },
+        "cooldown_minutes": { "type": "number", "minimum": 0 },
+        "max_auto_fix": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "passed": { "type": "boolean" },
+    "escalate_human": { "type": "boolean" },
+    "tickets_to_open": { "type": "array" },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "pattern_fingerprint",
+          "check_id",
+          "env",
+          "passed",
+          "alert_state",
+          "should_open_ticket",
+          "escalate_human",
+          "action"
+        ],
+        "properties": {
+          "pattern_fingerprint": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "check_id": { "type": "string", "minLength": 1 },
+          "env": { "type": "string", "minLength": 1 },
+          "passed": { "type": "boolean" },
+          "alert_state": {
+            "enum": [
+              "healthy",
+              "suspected",
+              "alerting",
+              "cooling_down",
+              "escalated_human"
+            ]
+          },
+          "should_open_ticket": { "type": "boolean" },
+          "escalate_human": { "type": "boolean" },
+          "action": {
+            "enum": [
+              "none",
+              "mark_recovered",
+              "recheck_to_confirm",
+              "open_fix_ticket",
+              "suppress_cooldown",
+              "escalate_human"
+            ]
+          }
+        }
+      }
+    },
+    "checked_at": { "type": "string", "format": "date-time" },
+    "exit_code": { "enum": [0, 1, 2, 3] }
+  }
+}

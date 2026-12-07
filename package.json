@@ -1,0 +1,77 @@
+{
+  "name": "open-workflow-kit",
+  "version": "3.2.0",
+  "private": true,
+  "description": "面向多 Agent 的确定性软件工程闭环底座：6 个编号入口、托管 Worktree、跨 Agent 实测证据、异构对抗审查、多组件安全发布与教训硬化。",
+  "keywords": [
+    "agent-workflow",
+    "workflow",
+    "codex",
+    "claude-code",
+    "cursor",
+    "codebuddy",
+    "trae",
+    "kiro",
+    "github-copilot",
+    "software-delivery",
+    "verification-gate",
+    "adversarial-review",
+    "six-commands"
+  ],
+  "homepage": "https://github.com/bluecoast1379/open-workflow-kit#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluecoast1379/open-workflow-kit.git"
+  },
+  "bugs": {
+    "url": "https://github.com/bluecoast1379/open-workflow-kit/issues"
+  },
+  "files": [
+    "README.md",
+    "INIT.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "CODE_OF_CONDUCT.md",
+    "install.sh",
+    "bin/",
+    "scripts/",
+    "workflow/core/",
+    "workflow/adapters/",
+    "examples/",
+    "docs/",
+    "test/",
+    "!**/*.agent-workflow-new*",
+    "!**/*.owk-tmp-*"
+  ],
+  "bin": {
+    "open-workflow-init": "bin/init-workspace.cjs",
+    "open-workflow": "bin/owk.cjs",
+    "open-workflow-run-api-tests": "bin/run-api-tests.cjs",
+    "open-workflow-secret-scan": "bin/check-release-secrets.cjs"
+  },
+  "scripts": {
+    "check": "npm run check:syntax && node bin/check-sanitized.cjs && npm run check:commands && npm run check:architecture && npm run check:schemas && npm run check:adapters && npm run check:links && npm run check:doc-hygiene && npm run check:api && npm run check:v3 && node test/smoke.cjs && npm run check:release-security",
+    "check:syntax": "node scripts/check-syntax.cjs",
+    "check:commands": "node bin/check-command-manifest.cjs",
+    "check:history": "node bin/check-history.cjs",
+    "check:schemas": "node bin/check-schemas.cjs",
+    "check:adapters": "node bin/check-support-matrix.cjs && node test/adapter-conformance.cjs",
+    "check:links": "node bin/check-markdown-links.cjs",
+    "check:doc-hygiene": "node bin/check-doc-hygiene.cjs && node test/doc-hygiene.cjs",
+    "check:api": "node test/api-runner.cjs",
+    "check:v3": "node test/workflow-v3.cjs && node test/hardening-v3.cjs && node test/smoke-loop-v3.cjs && node test/install-v3.cjs && node test/workflow-documents-v3.cjs && node test/workflow-storage-v3.cjs",
+    "check:architecture": "node bin/check-capabilities.cjs && node bin/check-architecture.cjs && node test/data-codec.cjs",
+    "check:release-security": "node test/release-security-v3.cjs && node test/source-links.cjs",
+    "check:secrets": "node bin/check-release-secrets.cjs --root . --mode worktree",
+    "demo:v3": "node examples/workflow-v3/demo.cjs",
+    "build:release": "node scripts/build-release.cjs",
+    "init:dry-run": "node bin/init-workspace.cjs --target . --dry-run"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "Apache-2.0"
+}

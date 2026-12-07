@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-workflow-kit.local/schemas/incident-record.schema.json",
+  "title": "OWK v3 Incident Record & Hardening Signal",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "incident_id",
+    "trigger",
+    "severity",
+    "category",
+    "summary",
+    "pattern_fingerprint",
+    "occurrences",
+    "suggested_ladder_level",
+    "recorded_at"
+  ],
+  "properties": {
+    "schema_version": { "const": "3.0" },
+    "incident_id": { "type": "string", "minLength": 1 },
+    "trigger": {
+      "enum": [
+        "verify_failure",
+        "review_rejection",
+        "deploy_smoke_failure",
+        "scheduled_smoke_alert",
+        "manual"
+      ]
+    },
+    "severity": { "enum": ["important", "minor"] },
+    "category": { "type": "string", "minLength": 1 },
+    "key_path": { "type": ["string", "null"] },
+    "ticket_id": { "type": ["string", "null"] },
+    "commit": { "type": ["string", "null"] },
+    "check_id": { "type": ["string", "null"] },
+    "summary": { "type": "string", "minLength": 1 },
+    "pattern_fingerprint": { "type": "string", "minLength": 1 },
+    "occurrences": { "type": "integer", "minimum": 1 },
+    "hardening_candidate": { "type": "boolean" },
+    "suggested_ladder_level": {
+      "enum": [
+        "architecture_or_type",
+        "lint_with_fix_hint",
+        "regression_test",
+        "rule_or_doc"
+      ]
+    },
+    "evidence_refs": { "type": "array", "items": { "type": "string" } },
+    "recorded_at": { "type": "string", "format": "date-time" }
+  }
+}

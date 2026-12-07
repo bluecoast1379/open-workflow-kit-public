@@ -1,0 +1,41 @@
+{
+  "schema_version": "3.0",
+  "activation": "actual_effects_or_explicit_requirements",
+  "effects": {
+    "ui": ["ui-baseline-reviewer", "ux-human-factor-reviewer"],
+    "data": ["data-change-safety-checker", "protocol-state-machine-checker"],
+    "authorization": ["security-reviewer"],
+    "api": ["api-compatibility-reviewer", "protocol-state-machine-checker"],
+    "performance": ["performance-cost-budget-checker"],
+    "operations": [
+      "observability-operability-checker",
+      "resilience-recovery-checker"
+    ],
+    "deployment": ["deployment-readiness-checker", "release-safety-checker"],
+    "ai_behavior": ["ai-quality-evaluator"],
+    "parallel_work": ["worktree-isolator"]
+  },
+  "documents": {
+    "ai-quality-evaluator": "workflow/core/capabilities/ai-quality-evaluator.md",
+    "automated-test-runner": "workflow/core/capabilities/automated-test-runner.md",
+    "business-value-validator": "workflow/core/capabilities/business-value-validator.md",
+    "api-compatibility-reviewer": "workflow/core/capabilities/api-compatibility-reviewer.md",
+    "data-change-safety-checker": "workflow/core/capabilities/data-change-safety-checker.md",
+    "deployment-readiness-checker": "workflow/core/capabilities/deployment-readiness-checker.md",
+    "evidence-freshness-checker": "workflow/core/capabilities/evidence-freshness-checker.md",
+    "impact-scope-analyzer": "workflow/core/capabilities/impact-scope-analyzer.md",
+    "observability-operability-checker": "workflow/core/capabilities/observability-operability-checker.md",
+    "performance-cost-budget-checker": "workflow/core/capabilities/performance-cost-budget-checker.md",
+    "protocol-state-machine-checker": "workflow/core/capabilities/protocol-state-machine-checker.md",
+    "release-safety-checker": "workflow/core/capabilities/release-safety-checker.md",
+    "repo-baseline-scanner": "workflow/core/capabilities/repo-baseline-scanner.md",
+    "resilience-recovery-checker": "workflow/core/capabilities/resilience-recovery-checker.md",
+    "runtime-evidence-triage": "workflow/core/capabilities/runtime-evidence-triage.md",
+    "security-reviewer": "workflow/core/capabilities/security-reviewer.md",
+    "test-evidence-reviewer": "workflow/core/capabilities/test-evidence-reviewer.md",
+    "toolchain-mcp-planner": "workflow/core/capabilities/toolchain-mcp-planner.md",
+    "ui-baseline-reviewer": "workflow/core/capabilities/ui-baseline-reviewer.md",
+    "ux-human-factor-reviewer": "workflow/core/capabilities/ux-human-factor-reviewer.md",
+    "worktree-isolator": "workflow/core/capabilities/worktree-isolator.md"
+  }
+}

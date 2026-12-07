@@ -1,0 +1,58 @@
+# 跨项目 pre-commit 配置
+# 适用于 Python / Node.js / Markdown 混合工作区
+# 安装方式：在每个 git 仓库根目录执行 `pre-commit install`
+
+repos:
+  # 基础文件检查
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-added-large-files
+        args: ["--maxkb=1000"]
+      - id: check-merge-conflict
+      - id: detect-private-key
+
+  # Python 代码规范与格式化（Ruff）
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.9
+    hooks:
+      - id: ruff
+        args: ["--fix", "--exit-non-zero-on-fix"]
+      - id: ruff-format
+
+  # Markdown 规范
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.49.1
+    hooks:
+      - id: markdownlint
+        args: ["--fix", "--disable", "MD013,MD033,MD041"]
+
+  # Node.js 项目本地 ESLint + Prettier（仅当仓库存在 package.json 时生效）
+  - repo: local
+    hooks:
+      - id: release-secret-index
+        name: scan staged snapshot for secrets
+        entry: node bin/check-release-secrets.cjs --root . --mode staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: eslint
+        name: eslint
+        entry: npx eslint
+        language: node
+        files: \.(js|jsx|ts|tsx|mjs)$
+        pass_filenames: true
+        args: ["--fix"]
+
+      - id: prettier
+        name: prettier
+        entry: npx prettier
+        language: node
+        files: \.(js|jsx|ts|tsx|json|css|md|yaml|yml)$
+        pass_filenames: true
+        args: ["--write"]

@@ -1,0 +1,32 @@
+# Copy and adapt only when wiring a business repository CI. This template never publishes.
+name: Release security
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  release-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          path: app
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: bluecoast1379/open-workflow-kit
+          ref: REPLACE_WITH_REVIEWED_TOOL_COMMIT
+          path: security-tool
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 20
+      - name: Scan source and full history
+        run: |
+          node security-tool/bin/check-release-secrets.cjs --root app --mode worktree
+          node security-tool/bin/check-release-secrets.cjs --root app --mode history
+      - name: Build actual artifact
+        working-directory: app
+        # Replace with the project's real reproducible build (including native SDK setup).
+        run: npm ci && npm run build
+      - name: Inspect final artifact
+        # Replace app/dist with the exact final uploaded artifact, not an intermediate source tree.
+        run: node security-tool/bin/check-release-secrets.cjs --root app --artifact app/dist

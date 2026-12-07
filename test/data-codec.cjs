@@ -1,0 +1,10 @@
+const assert = require('assert/strict');
+const {parseData,stringifyYaml} = require('../bin/data-codec.cjs');
+const input={schema_version:'2.0',scope:['src/a.js'],checks:[{id:'unit',required:true,count:2}],nested:{text:'hash # is text',empty:[],object:{},array:[[],{},'plain'],none:null}};
+assert.deepEqual(parseData(JSON.stringify(input)),input);
+assert.deepEqual(parseData(stringifyYaml(input),'roundtrip.yaml'),input);
+assert.throws(()=>parseData('a: 1\na: 2'),/重复/);
+assert.throws(()=>parseData('{"__proto__":{"polluted":true}}'),/危险|不允许|禁止/);
+assert.throws(()=>parseData('a: &ref value\nb: *ref'),/不支持|禁止|不允许/);
+assert.equal({}.polluted,undefined);
+console.log('Data codec passed: roundtrip, duplicate keys, unsafe keys, YAML aliases.');

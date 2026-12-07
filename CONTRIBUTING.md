@@ -1,0 +1,55 @@
+# 贡献说明
+
+感谢改进 Open Workflow Kit。本项目坚持三个原则：workflow core 保持通用、本地优先、工具无关。
+
+## 提交 PR 前
+
+先运行：
+
+```bash
+npm run check
+npm run check:history
+npm run build:release
+```
+
+再检查本地发布清单：
+
+```bash
+cat dist/RELEASE_MANIFEST.md
+```
+
+## 隐私规则
+
+请不要贡献以下内容：
+
+- 私有公司名称或内部项目名称；
+- 私有工作区里的真实仓库名；
+- 客户、员工、学员、患者、账号、支付或运营记录；
+- 生产 URL、内部域名、日志、SQL 导出、截图、凭证、token 或私钥；
+- 可以追溯到真实组织的事故细节。
+
+示例必须是合成的、可替换的。如果规则来自私有事件，请抽象机制并移除可识别事实后再提交。
+
+## 修改范围
+
+- 工具无关行为放在 `workflow/core/`。
+- 新增或修改阶段时，先更新 `workflow/core/command-manifest.yaml` 和对应 core command，并运行 `npm run check:commands`。
+- 团队特化配置示例放在 `examples/`。
+- 工具特定行为放在 adapter 或初始化器生成逻辑里。
+- adapter 保持薄入口，遵守当前任务范围、已有授权与真实验证条件。
+- 执行动作遵循用户授权和实际工具权限。
+
+## PR 检查清单
+
+- 修改是通用的，不绑定任何私有组织。
+- `npm run check` 通过。
+- `npm run check:commands` 通过，生成入口与 core command 没有漂移。
+- `npm run check:history` 通过。
+- `npm run build:release` 通过。
+- 新增或修改的示例都是合成数据。
+- 生成文件布局变化时，文档说明迁移或兼容影响。
+- 除非维护者明确要求提交发布产物，否则不要提交生成的 `dist/` 文件。
+
+## 提交历史
+
+公开发布前，维护者应检查 commit message 和变更文件是否包含私有引用。如果私有数据进入尚未发布的历史，应在 push 前改写历史；如果泄露的是敏感凭证，应轮换对应密钥。

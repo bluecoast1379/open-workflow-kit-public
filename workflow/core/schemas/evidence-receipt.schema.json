@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-workflow-kit.local/schemas/evidence-receipt.schema.json",
+  "title": "OWK v3 Evidence Receipt",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run_id",
+    "suite",
+    "check_id",
+    "kind",
+    "status",
+    "input_fingerprint",
+    "environment_fingerprint",
+    "started_at"
+  ],
+  "properties": {
+    "schema_version": { "const": "3.0" },
+    "run_id": { "type": "string", "minLength": 1 },
+    "ticket_id": { "type": ["string", "null"] },
+    "commit": { "type": ["string", "null"] },
+    "tree_sha": { "type": ["string", "null"] },
+    "suite": {
+      "enum": ["development", "post_deploy", "post_rollback", "smoke"]
+    },
+    "check_id": { "type": "string", "minLength": 1 },
+    "kind": {
+      "enum": ["command", "file", "api", "browser", "metric", "manual"]
+    },
+    "required": { "type": "boolean" },
+    "status": { "enum": ["pass", "fail", "error", "blocked", "waiting_host"] },
+    "failure_class": { "type": ["string", "null"] },
+    "summary": { "type": "string" },
+    "input_fingerprint": { "type": "string", "minLength": 1 },
+    "environment_fingerprint": { "type": "string", "minLength": 1 },
+    "log_ref": { "type": ["string", "null"] },
+    "log_sha256": { "type": ["string", "null"] },
+    "started_at": { "type": "string", "format": "date-time" },
+    "finished_at": { "type": ["string", "null"] }
+  }
+}

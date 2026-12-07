@@ -1,0 +1,16 @@
+# 异构对抗审查门禁（纯协议，零模型调用）
+
+CLI 自身绝不调用模型 API；外部编排器或人工在开发完成后，调度**不同于实现者的 Agent 或模型**进行对抗性代码审查，并提交结构化回执：
+
+```bash
+node workflow/bin/owk.cjs review record --root <项目> --input verdict.json --ticket T-101
+node workflow/bin/owk.cjs review gate --root <项目> --ticket T-101
+```
+
+## 硬性门禁规则
+
+1. **禁止自审**：`author: { agent, model }` 与 `reviewer: { agent, model }` 必须至少有一项不同，否则直接报 `SELF_REVIEW_FORBIDDEN`。
+2. **快照绑定**：`target_commit` 必须等于当前 `HEAD`，且工作区快照哈希与审核时一致；审查后再改代码，旧回执自动失效。
+3. **证据化发现**：每条 `severity: "important"` 的 finding 必须附可复现证据（`repro` 或真实 `evidence_ref`）；存在未解决 `important` finding 时不得签发 `approved`。
+4. **影响面核验（`blast_radius`）**：`approved` 回执必须提供已核实的调用方与运行事实（或显式声明 `blast_radius_scope: "isolated_leaf"`）。
+5. **双绿放行**：`review gate` 只有当当前快照同时具备「全部通过的实测验证」和「通过的异构审查」时才返回退出码 `0`。打回的重要缺陷会自动写入外部 `incidents/` 供教训硬化消费。

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-workflow-kit.local/schemas/hardening-proposal.schema.json",
+  "title": "Open Workflow Kit v3 Hardening Proposal",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "proposal_id",
+    "pattern_fingerprint",
+    "title",
+    "status",
+    "ladder_level",
+    "category",
+    "severity",
+    "occurrences",
+    "incident_ids",
+    "auto_merge_prod",
+    "requires_human_approval",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "schema_version": { "const": "3.0" },
+    "proposal_id": { "type": "string", "pattern": "^hp-[a-f0-9]{12}$" },
+    "pattern_fingerprint": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "ticket_id": { "type": ["string", "null"] },
+    "title": { "type": "string", "minLength": 1 },
+    "status": {
+      "enum": [
+        "open",
+        "in_progress",
+        "red_proven",
+        "verified_ready_for_approval",
+        "merged",
+        "dismissed"
+      ]
+    },
+    "ladder_level": {
+      "enum": [
+        "architecture_or_type",
+        "lint_with_fix_hint",
+        "regression_test",
+        "rule_or_doc"
+      ]
+    },
+    "ladder_rationale": { "type": ["string", "null"] },
+    "category": { "type": "string", "minLength": 1 },
+    "key_path": { "type": ["string", "null"] },
+    "severity": { "enum": ["important", "minor"] },
+    "occurrences": { "type": "integer", "minimum": 1 },
+    "incident_ids": { "type": "array", "items": { "type": "string" } },
+    "evidence_refs": { "type": "array", "items": { "type": "string" } },
+    "branch": { "type": ["string", "null"] },
+    "base_commit": { "type": ["string", "null"] },
+    "guard_command": { "type": ["string", "null"] },
+    "guard_check_id": { "type": ["string", "null"] },
+    "red_proof": { "type": ["object", "null"] },
+    "green_proof": { "type": ["object", "null"] },
+    "regression_proof": { "type": ["object", "null"] },
+    "requires_human_approval": { "type": "boolean" },
+    "auto_merge_prod": { "const": false },
+    "reopened_from": { "type": ["string", "null"] },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "closed_at": { "type": ["string", "null"] },
+    "close_reason": { "type": ["string", "null"] },
+    "merged_commit": { "type": ["string", "null"] }
+  },
+  "additionalProperties": false
+}

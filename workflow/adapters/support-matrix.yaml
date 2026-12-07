@@ -1,0 +1,155 @@
+schema_version: "3.0"
+claim: "7 official project-level adapters; generated conformance is not real-tool certification"
+last_documentation_check: "2026-07-11"
+multi_tool_coexistence_note: "Codex requires shared .agents/skills; Cursor, Trae and other Agent Skills clients may also display those Skills beside their direct Commands. The kit removes tool-owned duplicate stage Skills but cannot hide an open-standard repo Skill from peer clients."
+
+native_verification_requirements:
+  - "official project-level discovery path"
+  - "every manifest command has a generated entry"
+  - "fuzzy discovery or the documented equivalent surface"
+  - "workflow/core and team-profile loading"
+  - "scope, authorization and evidence correctness"
+  - "install and upgrade conformance"
+  - "real-tool manual acceptance with tool version and date"
+
+tools:
+  codex:
+    support_level: "native"
+    invocation_style: "skill_picker_fuzzy"
+    exact_command_id_slash: "unsupported"
+    discovery_surfaces:
+      ["Codex Desktop slash Skills group", "/skills", "$<skill-slug>"]
+    invocation_examples:
+      ["Desktop: choose wf-00plan in Skills", "CLI/IDE: /skills", "$wf-00plan"]
+    generated_entries:
+      [
+        "AGENTS.md",
+        ".agents/skills/{skill_slug}/SKILL.md",
+        ".agents/skills/{skill_slug}/agents/openai.yaml",
+      ]
+    command_entry_patterns:
+      [
+        ".agents/skills/{skill_slug}/SKILL.md",
+        ".agents/skills/{skill_slug}/agents/openai.yaml",
+      ]
+    documentation_url: "https://learn.chatgpt.com/docs/build-skills"
+    secondary_documentation_urls:
+      ["https://learn.chatgpt.com/docs/reference/slash-commands"]
+    official_path_status: "verified"
+    automated_conformance: "covered"
+    manual_acceptance: "required-per-release"
+    manual_acceptance_evidence: []
+    verification_status: "native_not_yet_manually_certified"
+  claude:
+    support_level: "native"
+    invocation_style: "slash_fuzzy"
+    exact_command_id_slash: "supported"
+    discovery_surfaces: ["slash command menu"]
+    generated_entries: ["CLAUDE.md", ".claude/commands/{skill_slug}.md"]
+    command_entry_patterns: [".claude/commands/{skill_slug}.md"]
+    documentation_url: "https://code.claude.com/docs/en/slash-commands"
+    official_path_status: "verified"
+    automated_conformance: "covered"
+    manual_acceptance: "required-per-release"
+    manual_acceptance_evidence: []
+    verification_status: "native_not_yet_manually_certified"
+  cursor:
+    support_level: "native"
+    invocation_style: "slash_fuzzy"
+    exact_command_id_slash: "supported"
+    discovery_surfaces: ["Agent slash command menu"]
+    generated_entries:
+      [
+        ".cursor/rules/agent-workflow-core.mdc",
+        ".cursor/commands/{skill_slug}.md",
+      ]
+    command_entry_patterns: [".cursor/commands/{skill_slug}.md"]
+    coexistence_note: "When Codex is also enabled, Codex .agents/skills entries may additionally appear in Cursor's Skills group. The direct /{skill_slug} Command remains the canonical Cursor entry."
+    documentation_url: "https://docs.cursor.com/en/agent/chat/commands"
+    official_path_status: "verified"
+    automated_conformance: "covered"
+    manual_acceptance: "required-per-release"
+    manual_acceptance_evidence: []
+    verification_status: "native_not_yet_manually_certified"
+  copilot:
+    support_level: "native"
+    invocation_style: "prompt_fuzzy"
+    exact_command_id_slash: "client-dependent"
+    discovery_surfaces:
+      ["Prompt picker", "IDE slash prompt invocation where supported"]
+    generated_entries:
+      [
+        "AGENTS.md",
+        ".github/copilot-instructions.md",
+        ".github/prompts/{skill_slug}.prompt.md",
+      ]
+    command_entry_patterns: [".github/prompts/{skill_slug}.prompt.md"]
+    documentation_url: "https://docs.github.com/en/copilot/reference/customization-cheat-sheet"
+    secondary_documentation_urls:
+      [
+        "https://docs.github.com/en/copilot/tutorials/customization-library/prompt-files/your-first-prompt-file",
+      ]
+    official_path_status: "verified-public-preview"
+    automated_conformance: "covered"
+    manual_acceptance: "required-per-release"
+    manual_acceptance_evidence: []
+    verification_status: "native_not_yet_manually_certified"
+  codebuddy:
+    support_level: "native"
+    invocation_style: "slash_fuzzy"
+    exact_command_id_slash: "supported"
+    discovery_surfaces: ["slash command menu"]
+    generated_entries:
+      [
+        "AGENTS.md",
+        ".codebuddy/rules/agent-workflow.md",
+        ".codebuddy/commands/{skill_slug}.md",
+      ]
+    command_entry_patterns: [".codebuddy/commands/{skill_slug}.md"]
+    documentation_url: "https://www.codebuddy.ai/docs/cli/slash-commands"
+    official_path_status: "verified"
+    automated_conformance: "covered"
+    manual_acceptance: "required-per-release"
+    manual_acceptance_evidence: []
+    verification_status: "native_not_yet_manually_certified"
+  kiro:
+    support_level: "native"
+    invocation_style: "slash_fuzzy"
+    exact_command_id_slash: "unsupported-use-skill-slug"
+    discovery_surfaces:
+      ["IDE manual steering slash menu", "CLI skill slash command"]
+    generated_entries:
+      [
+        "AGENTS.md",
+        ".kiro/steering/agent-workflow.md",
+        ".kiro/steering/{skill_slug}.md",
+        ".kiro/skills/{skill_slug}/SKILL.md",
+      ]
+    command_entry_patterns:
+      [".kiro/steering/{skill_slug}.md", ".kiro/skills/{skill_slug}/SKILL.md"]
+    documentation_url: "https://kiro.dev/docs/chat/slash-commands/"
+    secondary_documentation_urls:
+      [
+        "https://kiro.dev/docs/steering/",
+        "https://kiro.dev/docs/cli/reference/slash-commands/",
+      ]
+    official_path_status: "verified"
+    automated_conformance: "covered"
+    manual_acceptance: "required-per-release"
+    manual_acceptance_evidence: []
+    verification_status: "native_not_yet_manually_certified"
+  trae:
+    support_level: "native"
+    invocation_style: "slash_fuzzy"
+    exact_command_id_slash: "supported"
+    discovery_surfaces: ["Settings > Skills & Commands", "slash command panel"]
+    generated_entries: ["AGENTS.md", ".trae/commands/{skill_slug}.md"]
+    command_entry_patterns: [".trae/commands/{skill_slug}.md"]
+    coexistence_note: "When Codex is also enabled, Codex .agents/skills entries may additionally appear in Trae's Skills group. The direct /{skill_slug} Command remains the canonical Trae entry."
+    documentation_url: "https://docs.trae.ai/ide/skills"
+    secondary_documentation_urls: ["https://www.trae.ai/changelog"]
+    official_path_status: "verified"
+    automated_conformance: "covered"
+    manual_acceptance: "required-per-release"
+    manual_acceptance_evidence: []
+    verification_status: "native_not_yet_manually_certified"

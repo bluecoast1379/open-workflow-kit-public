@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-workflow-kit.local/schemas/project-contract.schema.json",
+  "title": "OWK v3 Project Contract (.owk/project.json)",
+  "type": "object",
+  "required": ["schema_version", "project"],
+  "properties": {
+    "schema_version": { "const": "3.0" },
+    "project": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+    },
+    "verify": {
+      "type": "object",
+      "properties": {
+        "env_keys": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "kind"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "kind": {
+                "enum": [
+                  "command",
+                  "file",
+                  "api",
+                  "browser",
+                  "metric",
+                  "manual"
+                ]
+              },
+              "suite": {
+                "enum": ["development", "post_deploy", "post_rollback", "smoke"]
+              },
+              "required": { "type": "boolean" },
+              "idempotent": { "type": "boolean" },
+              "deterministic": { "type": "boolean" },
+              "ttl_ms": { "type": "number", "exclusiveMinimum": 0 },
+              "binding": { "type": "object" },
+              "dependencies": {
+                "type": "object",
+                "required": ["paths", "complete"],
+                "properties": {
+                  "paths": { "type": "array", "items": { "type": "string" } },
+                  "complete": { "type": "boolean" },
+                  "env_keys": { "type": "array", "items": { "type": "string" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "release": {
+      "type": ["object", "null"],
+      "properties": {
+        "target": { "type": "string", "minLength": 1 },
+        "post_deploy_suite": { "type": "string", "minLength": 1 },
+        "post_rollback_suite": { "type": "string", "minLength": 1 },
+        "auto_prune_worktrees": { "type": "boolean" },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "command"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "target": { "type": "string" },
+              "artifact": { "type": ["string", "null"] },
+              "rollback_artifact": { "type": ["string", "null"] },
+              "secret_scan": { "type": "boolean" },
+              "command": { "type": ["string", "object"] },
+              "rollback": { "type": ["object", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "smoke": {
+      "type": "object",
+      "properties": {
+        "confirm_failures": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "cooldown_minutes": { "type": "number", "minimum": 0 },
+        "max_auto_fix_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "checks": { "type": "array" }
+      }
+    },
+    "hardening": {
+      "type": "object"
+    }
+  }
+}

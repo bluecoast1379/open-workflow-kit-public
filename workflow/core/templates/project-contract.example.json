@@ -1,0 +1,87 @@
+{
+  "schema_version": "3.0",
+  "project": "sample-service",
+  "verify": {
+    "env_keys": ["NODE_ENV"],
+    "checks": [
+      {
+        "id": "typecheck-and-unit",
+        "kind": "command",
+        "suite": "development",
+        "idempotent": true,
+        "deterministic": true,
+        "binding": {
+          "type": "command",
+          "command": "npm",
+          "args": ["test"]
+        }
+      },
+      {
+        "id": "browser-e2e",
+        "kind": "browser",
+        "suite": "development",
+        "binding": {
+          "type": "host",
+          "tool": "chrome-devtools-mcp",
+          "guide": ".owk/verify/README.md"
+        }
+      },
+      {
+        "id": "post-deploy-smoke",
+        "kind": "command",
+        "suite": "post_deploy",
+        "idempotent": true,
+        "binding": {
+          "type": "command",
+          "command": "node",
+          "args": ["scripts/verify-prod.mjs"]
+        }
+      }
+    ]
+  },
+  "release": {
+    "target": "production",
+    "steps": [
+      {
+        "id": "db-migrate",
+        "secret_scan": false,
+        "command": {
+          "command": "node",
+          "args": ["scripts/migrate.mjs"]
+        }
+      },
+      {
+        "id": "api-service",
+        "artifact": "dist/api",
+        "secret_scan": true,
+        "command": {
+          "command": "node",
+          "args": ["scripts/deploy.mjs", "{release_artifact}", "--only", "api"]
+        }
+      },
+      {
+        "id": "web-app",
+        "artifact": "dist/web",
+        "secret_scan": true,
+        "command": {
+          "command": "node",
+          "args": ["scripts/deploy.mjs", "{release_artifact}", "--only", "web"]
+        }
+      }
+    ],
+    "post_deploy_suite": "post_deploy",
+    "post_rollback_suite": "post_rollback",
+    "auto_prune_worktrees": true
+  },
+  "smoke": {
+    "confirm_failures": 2,
+    "cooldown_minutes": 60,
+    "max_auto_fix_attempts": 2,
+    "checks": []
+  },
+  "hardening": {
+    "typecheck": "npm run typecheck",
+    "lint_rules_dir": "scripts/lint",
+    "regression_tests_dir": "tests/regression"
+  }
+}

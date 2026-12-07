@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-workflow-kit.local/schemas/install-state.schema.json",
+  "title": "Open Workflow Kit Install State",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kit_version",
+    "command_count",
+    "committed_transaction_id",
+    "files"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "3.0"
+    },
+    "kit_version": {
+      "type": "string"
+    },
+    "command_count": {
+      "const": 6
+    },
+    "committed_transaction_id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{24}$"
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "generated_sha256",
+          "installed_sha256",
+          "has_user_changes",
+          "base_content"
+        ],
+        "properties": {
+          "generated_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "installed_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "has_user_changes": {
+            "type": "boolean"
+          },
+          "base_content": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}
