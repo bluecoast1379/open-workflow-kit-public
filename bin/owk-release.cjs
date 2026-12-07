@@ -382,6 +382,7 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
       reclaimed_bytes: 0,
       removed: [],
       kept: [],
+      kept_candidates: [],
       unmanaged_worktrees: [],
       cleaned_at: new Date().toISOString()
     };
@@ -408,6 +409,7 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
         path: item.path,
         reason: item.reason
       })),
+      kept_candidates: pruned.kept_candidates || [],
       unmanaged_worktrees: pruned.unmanaged_worktrees,
       cleaned_at: new Date().toISOString()
     };
@@ -420,6 +422,7 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
       reclaimed_bytes: 0,
       removed: [],
       kept: [],
+      kept_candidates: [],
       unmanaged_worktrees: [],
       cleaned_at: new Date().toISOString()
     };

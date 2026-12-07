@@ -29,5 +29,5 @@ commands:
   - id: "wf-maintain"
     skill_slug: "wf-05maintain"
     title: "教训硬化与治理"
-    description: "仅用于教训硬化、清理托管 Worktree、查看缺陷池、检查安装，或无参数调用 /wf-05maintain 默认只读巡检状态。教训硬化指把反复错误编码进类型/Lint/测试/CI，含工作流安装检查及 $wf-05maintain 显式调用。随口询问进展和普通代码修复不触发。"
+    description: "仅用于教训硬化、清理托管 Worktree、查看缺陷池、检查工作流安装，或无参数调用本入口默认只读巡检状态；随口询问进展不触发。教训硬化指把反复错误编码进类型/Lint/测试/CI；支持 /wf-05maintain 与 $wf-05maintain 显式调用，普通代码修复不触发。"
     argument_hint: "[硬化目标、清理或诊断]"

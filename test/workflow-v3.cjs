@@ -276,6 +276,114 @@ test('托管 Worktree 安全护栏：--clean-only 跳过脏目录、requireCommi
   git('worktree', 'remove', '--force', extDir);
 });
 
+test('孤儿 _candidate-* 安全清理：脏/无法验证候选 worktree 一律跳过且不用 --force，干净候选与非 git 孤儿正常回收', async () => {
+  const repo = tempDir();
+  const git = initGitRepo(repo);
+  fs.writeFileSync(path.join(repo, 'base.txt'), 'v1\n');
+  git('add', '.');
+  git('commit', '-qm', 'prod baseline');
+  git('branch', '-M', 'prod');
+
+  const p = storage.resolve(repo);
+  fs.mkdirSync(p.worktreesRoot, { recursive: true });
+
+  // (a) Real git worktree _candidate-* with modified tracked file + untracked file
+  const dirtyCand = path.join(p.worktreesRoot, '_candidate-dirty01');
+  git('worktree', 'add', '--detach', dirtyCand, 'prod');
+  fs.writeFileSync(path.join(dirtyCand, 'base.txt'), 'v1-modified-uncommitted\n');
+  fs.writeFileSync(path.join(dirtyCand, 'untracked-wip.txt'), 'must not be deleted\n');
+
+  // (b) Clean real git worktree _candidate-* -> should be removed cleanly without --force
+  const cleanCand = path.join(p.worktreesRoot, '_candidate-clean01');
+  git('worktree', 'add', '--detach', cleanCand, 'prod');
+
+  // (c) Broken .git entry -> git status fails -> unverifiable -> must be skipped
+  const brokenCand = path.join(p.worktreesRoot, '_candidate-broken01');
+  fs.mkdirSync(brokenCand, { recursive: true });
+  fs.writeFileSync(path.join(brokenCand, '.git'), 'gitdir: /nonexistent/owk-broken-worktree\n');
+  fs.writeFileSync(path.join(brokenCand, 'keep.txt'), 'unverifiable content\n');
+
+  // (d) Clean but locked git worktree -> git worktree remove (no --force) refuses -> must be skipped without fs.rmSync fallback
+  const lockedCand = path.join(p.worktreesRoot, '_candidate-locked01');
+  git('worktree', 'add', '--detach', lockedCand, 'prod');
+  git('worktree', 'lock', lockedCand);
+
+  // (e) Truly non-git orphan directory (no .git entry) -> retains existing cleanup behavior
+  const nonGitCand = path.join(p.worktreesRoot, '_candidate-nongit01');
+  fs.mkdirSync(nonGitCand, { recursive: true });
+  fs.writeFileSync(path.join(nonGitCand, 'scratch.tmp'), 'leftover\n');
+
+  // Verify candidate sweep code does not pass --force
+  const worktreeSrc = fs.readFileSync(path.resolve(__dirname, '../bin/owk-worktree.cjs'), 'utf8');
+  const candidateSection = worktreeSrc.slice(worktreeSrc.indexOf('Also sweep orphaned _candidate-*'));
+  assert.equal(candidateSection.includes("'--force'"), false, 'candidate sweep must never use --force');
+
+  // 1. CLI dry-run (without --clean-only): dirty & broken must appear in kept_candidates and NOT in removed/reclaimed_bytes
+  const cliDry = spawnSync(process.execPath, [owkCli, 'worktree', 'prune', '--root', repo, '--dry-run'], { encoding: 'utf8' });
+  assert.equal(cliDry.status, 0, cliDry.stderr);
+  const dryJson = JSON.parse(cliDry.stdout);
+  assert.equal(dryJson.dry_run, true);
+  assert.equal(dryJson.kept.length, 0);
+  const dryKeptCand = new Map(dryJson.kept_candidates.map(c => [c.path, c.reason]));
+  assert.equal(dryKeptCand.get(dirtyCand), 'dirty_worktree');
+  assert.equal(dryKeptCand.get(brokenCand), 'unverifiable');
+  assert.equal(dryJson.removed.some(r => r.path === dirtyCand || r.path === brokenCand), false);
+  assert.equal(dryJson.removed.some(r => r.path === cleanCand), true);
+  assert.equal(dryJson.removed.some(r => r.path === nonGitCand), true);
+  assert.equal(dryJson.reclaimed_bytes, dryJson.removed.reduce((sum, r) => sum + r.bytes, 0));
+  assert.match(dryJson.notice || '', /已跳过有未提交改动的候选目录，请手动处理/);
+  assert.equal(fs.existsSync(dirtyCand), true);
+  assert.equal(fs.existsSync(cleanCand), true);
+  assert.equal(fs.existsSync(nonGitCand), true);
+
+  // 2. Real CLI prune (without --clean-only): dirty/broken/locked survive, clean & non-git removed, registry untouched
+  const cliReal = spawnSync(process.execPath, [owkCli, 'worktree', 'prune', '--root', repo], { encoding: 'utf8' });
+  assert.equal(cliReal.status, 0, cliReal.stderr);
+  const realJson = JSON.parse(cliReal.stdout);
+  assert.equal(realJson.dry_run, false);
+  assert.equal(realJson.kept.length, 0);
+  const realKeptCand = new Map(realJson.kept_candidates.map(c => [c.path, c.reason]));
+  assert.equal(realKeptCand.get(dirtyCand), 'dirty_worktree');
+  assert.equal(realKeptCand.get(brokenCand), 'unverifiable');
+  assert.equal(realKeptCand.get(lockedCand), 'unverifiable');
+  assert.match(realJson.notice || '', /已跳过有未提交改动的候选目录，请手动处理/);
+
+  // Dirty, broken and locked candidates + their contents must remain intact
+  assert.equal(fs.existsSync(dirtyCand), true);
+  assert.equal(fs.readFileSync(path.join(dirtyCand, 'base.txt'), 'utf8'), 'v1-modified-uncommitted\n');
+  assert.equal(fs.readFileSync(path.join(dirtyCand, 'untracked-wip.txt'), 'utf8'), 'must not be deleted\n');
+  assert.equal(fs.existsSync(brokenCand), true);
+  assert.equal(fs.readFileSync(path.join(brokenCand, 'keep.txt'), 'utf8'), 'unverifiable content\n');
+  assert.equal(fs.existsSync(lockedCand), true);
+
+  // Clean candidate and non-git orphan must be removed and reported in removed
+  assert.equal(fs.existsSync(cleanCand), false);
+  assert.equal(fs.existsSync(nonGitCand), false);
+  const removedPaths = new Set(realJson.removed.map(r => r.path));
+  assert.equal(removedPaths.has(cleanCand), true);
+  assert.equal(removedPaths.has(nonGitCand), true);
+  assert.equal(removedPaths.has(dirtyCand), false);
+  assert.equal(removedPaths.has(brokenCand), false);
+  assert.equal(removedPaths.has(lockedCand), false);
+  assert.equal(realJson.removed_count, 2);
+  assert.equal(realJson.reclaimed_bytes, realJson.removed.reduce((sum, r) => sum + r.bytes, 0));
+
+  // Skipped candidates must NOT be written into worktrees.json registry
+  const reg = io.readJson(path.join(p.v3Root, 'worktrees.json'), { worktrees: [] });
+  assert.equal(reg.worktrees.length, 0);
+
+  // Help text must use current external state directory wording (not legacy .workflow-state)
+  const helpRes = spawnSync(process.execPath, [owkCli, '--help'], { encoding: 'utf8' });
+  assert.equal(helpRes.status, 0, helpRes.stderr);
+  assert.match(helpRes.stdout, /外部状态目录/);
+  assert.doesNotMatch(helpRes.stdout, /\.workflow-state/);
+
+  // Tidy teardown of test worktrees
+  git('worktree', 'unlock', lockedCand);
+  git('worktree', 'remove', lockedCand);
+  git('worktree', 'remove', '--force', dirtyCand);
+});
+
 test('异构对抗审查门禁：禁止自审、拒绝旧 commit、要求证据、变更后自动失效、打回自动写缺陷池', async () => {
   const repo = tempDir();
   const git = initGitRepo(repo);

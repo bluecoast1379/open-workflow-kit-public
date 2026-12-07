@@ -83,6 +83,7 @@ const SKIP_DIRS = new Set([
   '.vscode',
   '_worktrees',
   'open-workflow-kit',
+  'open-workflow-kit-public',
   'workflow'
 ]);
 

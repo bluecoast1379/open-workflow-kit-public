@@ -80,10 +80,25 @@ function resolveBaseCommit(repoRoot, branch, base, existedBefore) {
   return getBranchHead(repoRoot, branch);
 }
 
-function isWorktreeClean(wtPath) {
+function hasGitEntry(dir) {
+  try {
+    fs.lstatSync(path.join(dir, '.git'));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function inspectWorktreeClean(wtPath) {
   const res = runGit(wtPath, ['status', '--porcelain', '--untracked-files=normal']);
-  if (res.status !== 0) return false;
-  return res.stdout.trim().length === 0;
+  if (res.status !== 0) return { clean: false, reason: 'unverifiable' };
+  return res.stdout.trim().length === 0
+    ? { clean: true, reason: null }
+    : { clean: false, reason: 'dirty_worktree' };
+}
+
+function isWorktreeClean(wtPath) {
+  return inspectWorktreeClean(wtPath).clean;
 }
 
 function normalizeComparablePath(targetPath) {
@@ -358,6 +373,7 @@ function pruneUnlocked(repoRoot, p, options = {}) {
   const reg = loadRegistry(p);
   const removed = [];
   const kept = [];
+  const keptCandidates = [];
   let reclaimedBytes = 0;
   const mergedOnly = options.mergedOnly === true;
   const cleanOnly = options.cleanOnly === true;
@@ -409,17 +425,60 @@ function pruneUnlocked(repoRoot, p, options = {}) {
     removed.push({ id: entry.id, branch: entry.branch, path: entry.path, bytes, merged_into_prod: mergedProd });
   }
 
-  // Also sweep orphaned _candidate-* directories inside managed worktreesRoot
+  // Also sweep orphaned _candidate-* directories inside managed worktreesRoot.
+  // Any directory with a .git entry (or registered in git worktree list) MUST pass a clean check
+  // (including untracked files) and is removed via `git worktree remove` without --force; dirty or
+  // unverifiable candidates are skipped and reported in kept_candidates (never written to registry).
   if (fs.existsSync(p.worktreesRoot)) {
+    const liveWorktreePaths = new Set(parseGitWorktrees(repoRoot).map(item => normalizeComparablePath(item.path)));
     for (const name of fs.readdirSync(p.worktreesRoot)) {
       if (!name.startsWith('_candidate-')) continue;
       const full = io.inside(p.worktreesRoot, name);
-      if (excludeSet.has(normalizeComparablePath(full))) continue;
-      const bytes = dirSizeBytes(full);
+      const comparableFull = normalizeComparablePath(full);
+      if (excludeSet.has(comparableFull)) continue;
+
+      let stat;
+      try { stat = fs.lstatSync(full); } catch { continue; }
+      const isDir = stat.isDirectory() && !stat.isSymbolicLink();
+      const hasGit = isDir && hasGitEntry(full);
+      const registeredInGit = liveWorktreePaths.has(comparableFull);
+
+      if (hasGit || registeredInGit) {
+        if (!hasGit) {
+          keptCandidates.push({ path: full, reason: 'unverifiable' });
+          continue;
+        }
+        const status = inspectWorktreeClean(full);
+        if (!status.clean) {
+          keptCandidates.push({ path: full, reason: status.reason });
+          continue;
+        }
+        if (!registeredInGit) {
+          // Standalone git directory (not a registered worktree of repoRoot):
+          // `git worktree remove` would refuse; skip rather than falling back to fs.rmSync.
+          keptCandidates.push({ path: full, reason: 'unverifiable' });
+          continue;
+        }
+        const bytes = dirSizeBytes(full);
+        if (!dryRun) {
+          const rmRes = runGit(repoRoot, ['worktree', 'remove', full]);
+          if (rmRes.status !== 0 || fs.existsSync(full)) {
+            const recheck = inspectWorktreeClean(full);
+            keptCandidates.push({ path: full, reason: recheck.reason || 'unverifiable' });
+            continue;
+          }
+        }
+        reclaimedBytes += bytes;
+        removed.push({ id: 'orphan-candidate', branch: null, path: full, bytes, merged_into_prod: false });
+        continue;
+      }
+
+      // Non-git orphan directory/entry (no .git entry and not registered as a git worktree):
+      // retain existing cleanup behavior for leftover scratch remnants.
+      const bytes = isDir ? dirSizeBytes(full) : (stat.isFile() ? stat.size : 0);
       if (!dryRun) {
-        unlinkInternalSymlinks(full);
-        runGit(repoRoot, ['worktree', 'remove', '--force', full]);
-        if (fs.existsSync(full)) fs.rmSync(full, { recursive: true, force: true });
+        if (isDir) unlinkInternalSymlinks(full);
+        fs.rmSync(full, { recursive: true, force: true });
       }
       reclaimedBytes += bytes;
       removed.push({ id: 'orphan-candidate', branch: null, path: full, bytes, merged_into_prod: false });
@@ -433,6 +492,16 @@ function pruneUnlocked(repoRoot, p, options = {}) {
   }
 
   const unmanagedWorktrees = listUnmanagedWorktrees(repoRoot, p, dryRun ? reg.worktrees : kept);
+  const hasDirtyCandidate = keptCandidates.some(item => item.reason === 'dirty_worktree');
+  const hasUnverifiableCandidate = keptCandidates.some(item => item.reason === 'unverifiable');
+  let notice;
+  if (hasDirtyCandidate && hasUnverifiableCandidate) {
+    notice = '已跳过有未提交改动的候选目录，请手动处理（另含无法验证状态的候选目录）';
+  } else if (hasDirtyCandidate) {
+    notice = '已跳过有未提交改动的候选目录，请手动处理';
+  } else if (hasUnverifiableCandidate) {
+    notice = '已跳过无法验证状态的候选目录，请手动处理';
+  }
 
   return {
     schema_version: '3.0',
@@ -444,7 +513,9 @@ function pruneUnlocked(repoRoot, p, options = {}) {
     reclaimed_bytes: reclaimedBytes,
     removed,
     kept,
+    kept_candidates: keptCandidates,
     unmanaged_worktrees: unmanagedWorktrees,
+    ...(notice ? { notice } : {}),
     exit_code: 0
   };
 }

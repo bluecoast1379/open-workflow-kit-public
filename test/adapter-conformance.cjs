@@ -181,7 +181,7 @@ function validateAdapterRoot(target, tool, commandList = commands) {
       }
       if(rel.endsWith('agents/openai.yaml')) {
         const data=require('../bin/data-codec.cjs').parseData(content,'openai.yaml');
-        if(data.policy?.allow_implicit_invocation!==true || !data.interface?.default_prompt?.includes(`$${command.skill_slug}`) || data.interface.short_description.length<25 || data.interface.short_description.length>64)errors.push(`${rel} Skill metadata 无效`);
+        if(data.policy?.allow_implicit_invocation!==true || !data.interface?.default_prompt?.includes(`$${command.skill_slug}`) || data.interface.short_description.length<25 || data.interface.short_description.length>64 || /\/wf-\d{2}/.test(data.interface.short_description))errors.push(`${rel} Skill metadata 无效`);
       }
 
       if (content.includes('.codex/prompts') || content.includes('.trae/instructions.md')) {

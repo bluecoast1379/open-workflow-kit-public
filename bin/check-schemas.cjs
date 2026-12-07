@@ -91,6 +91,7 @@ try {
       reclaimed_bytes: 0,
       removed: [],
       kept: [],
+      kept_candidates: [],
       unmanaged_worktrees: [],
       cleaned_at: now
     },

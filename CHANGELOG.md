@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.2.1 — 2026-12-08
+
+- **文档全量审计修正（PR #3，覆盖 24 个文件 / 26 项审计修改）**：
+  - 公开仓库安装与协作文档对齐：清理 `README.md`、`INIT.md`、`docs/shareable-install.md`、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、`SECURITY.md` 与 `CHANGELOG.md` 中残留的私有仓库措辞，补齐匿名 HTTPS `git clone` / `curl` 下载与校验示例，统一外部状态目录默认路径说明（`~/.local/state/open-workflow-kit/<repo>-<hash>/v3/`）。
+  - CLI、分支、测试与适配文档同步：校准 `workflow/core/runtime/{branches,documents,smoke,storage}.md`、`workflow/core/commands/{wf-build,wf-maintain}.md`、`workflow/core/templates/{api-test-plan,ui-test-plan}.md`、`workflow/adapters/README.md`、`examples/workflow-v3/README.md` 及 `docs/` 维护文档中的实际命令参数、推送授权与本地时区规则、接口测试独立执行与 `owk.cjs verify` 不可变回执流程，以及无参数调用 `wf-05maintain` 的只读巡检边界。
+  - `.pre-commit-config.yaml` 精简为本仓库实际使用的检查钩子（移除未使用的 Python/Ruff/ESLint/Prettier 钩子，保留基础文件检查、Markdown 规范与本地密钥门禁）。
+- **修复 `worktree prune` 孤儿 `_candidate-*` 清理安全隐患（`bin/owk-worktree.cjs`、`bin/owk-release.cjs`、`workflow/core/runtime/worktrees.md`、`workflow/core/runtime/delivery.md`）**：
+  - 扫描托管目录下的 `_candidate-*` 目录时，凡包含 `.git` 条目或仍在 Git worktree 列表中的目录一律先执行干净检查（含未跟踪文件），移除时不使用 `--force`，也不在 Git 拒绝后回退到 `fs.rmSync` 强删；脏工作区（`dirty_worktree`）或无法判断/被拒目录（`unverifiable`）跳过并记录在新增返回字段 `kept_candidates` 中（不写回注册表 `kept`，`--dry-run` 同样体现且不计入 `removed`/`reclaimed_bytes`，并附 `notice` 提示手动处理），仅对不含 `.git` 且未登记为 Git worktree 的残留目录保留常规清理；同时在 `worktrees.md` 明确注册表条目未传 `--clean-only` 时的 `--force` 语义，并将 `kept_candidates` 透传至部署后自动回收回执 `worktree_cleanup`。
+- **统一外部状态目录文案（`bin/owk.cjs`、`bin/install-merge.cjs`）**：将 `owk.cjs --help` 的 `storage` 说明与旧版安装记录报错中的 `.workflow-state` 旧措辞更新为当前外部状态目录口径，保留兼容/防泄漏逻辑中的 `.workflow-state` 规则不变。
+- **初始化扫描排除公开仓库目录名（`bin/init-workspace.cjs`）**：`SKIP_DIRS` 新增 `open-workflow-kit-public`，与 `open-workflow-kit` 并列，避免将工作区内的 kit 克隆目录误识别为业务仓库或资料来源。
+- **更新发布清单演示描述（`scripts/build-release.cjs`）**：将 `RELEASE_MANIFEST.md` 中的 `generated_runtime_demo` 行同步为 `examples/workflow-v3/demo.cjs` 当前实际执行的完整流程（从 `prod` 创建开发 worktree 到 verify 失败/修复/复用、异构审查、多组件发布与 `post_deploy` 收敛、教训硬化红绿闭环、`smoke run` 与 `worktree prune`）。
+- **限定接口测试环境指纹复用说明（`workflow/core/templates/api-test-plan.md`）**：明确仅当 `base_url_env` 指向的变量未在 `verify.env_keys` 或该检查 `dependencies.env_keys` 中声明时，修改目标 URL/端口才不会改变环境指纹；已声明变量变更会使指纹变化并触发重跑。
+- **优化 `wf-maintain` Codex 截断描述（`workflow/core/command-manifest.yaml`）**：前 64 个字符改为平台中立表述且不含字面 `/wf-05maintain`（恰好适配 Codex `short_description` 截断上限），完整 `description` 保留 `/wf-05maintain` 与 `$wf-05maintain` 两种写法。
+
 ## 3.2.0 — 2026-12-07
 
 Release: <https://github.com/bluecoast1379/open-workflow-kit-public/releases/tag/v3.2.0>
