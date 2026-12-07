@@ -8,4 +8,4 @@
 4. 异构对抗审查门禁（记录异构审查结论 → `review gate` 双绿放行）；
 5. 多组件发布密钥扫描、原子暂存顺序发布与后置烟测自动收敛为 `deployed`；
 6. 教训硬化完整闭环（`harden scan` → `propose` → `prove-red` 红灯证明 → 修复后 `verify` 绿灯审批包 → `close`）；
-7. 线上定时只读烟测（`smoke run`）并安全清理托管 Worktree（`worktree prune`）。
+7. 以 `--env production` 标签单次运行本地 `console.log` 探针（`node smoke.cjs`）验证 `smoke run`，随后通过 `worktree prune` 清理临时演示 Worktree。

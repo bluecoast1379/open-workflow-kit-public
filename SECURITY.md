@@ -1,6 +1,6 @@
 # 安全策略
 
-> **English:** Please report vulnerabilities privately through [GitHub Private Vulnerability Reporting](https://github.com/bluecoast1379/open-workflow-kit-public/security/advisories/new). Do not open public issues for security problems, and never include secrets, credentials or private data. Security fixes land on the default branch (`prod`) first and are released manually by the maintainer.
+> **English:** Please report vulnerabilities privately through [GitHub Private Vulnerability Reporting](https://github.com/bluecoast1379/open-workflow-kit-public/security/advisories/new). Do not disclose vulnerability details in public issues, and never include secrets, credentials or private data. If Private Vulnerability Reporting is unavailable, use the "Contact maintainer privately / 私下联系维护者" issue template only as a public, details-free request for a private contact channel; send the actual report through that private channel. Security fixes land on the default branch (`prod`) first and are released manually by the maintainer.
 
 ## 支持版本
 

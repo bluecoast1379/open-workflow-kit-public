@@ -5,16 +5,16 @@
 
 ## 执行快照
 
-| 项                  | 值                                                        |
-| ------------------- | --------------------------------------------------------- |
-| 关联工单 / 契约     | ticket_id / .owk/project.json 检查 ID                     |
-| Source fingerprint  | branch / commit / dirty                                   |
-| 目标环境            | test / staging；必须与 CLI 和 `allow_hosts` 一致          |
-| Base URL            | 只写环境变量名，如 `TEST_BASE_URL`                        |
-| 显式 host allowlist | 执行时用 `--allow-host` 传入 hostname                     |
-| fixture / seed      | 版本、构造 / 清理方式                                     |
-| 凭证来源            | 外部 `runtime_root/test-credentials.env` 中的变量名       |
-| 生产防护            | 生产 / 线上 / live 名称默认 BLOCK，runner 无绕过开关      |
+| 项 | 值 |
+| --- | --- |
+| 关联工单 / 契约 | ticket_id / .owk/project.json 检查 ID |
+| Source fingerprint | branch / commit / dirty |
+| 目标环境 | test / staging；独立执行时 `--environment` 须与计划中的 `environment.name` 一致 |
+| Base URL | 只写环境变量名，如 `TEST_BASE_URL`；解析后的 URL hostname 须命中 allowlist |
+| 显式 host allowlist | 独立执行用 `--allow-host` 传入 hostname；`verify` 模式在 `.owk/project.json` 中配置 `binding.allow_hosts` |
+| fixture / seed | 版本、构造 / 清理方式 |
+| 凭证来源 | 外部 `runtime_root/test-credentials.env` 中的变量名 |
+| 生产防护 | 生产 / 线上 / live 名称默认 BLOCK，runner 无绕过开关 |
 
 ## 计划格式
 
@@ -55,6 +55,8 @@
 
 ## 执行与证据
 
+### 1. 独立执行（仅输出 `--output` JSON，不生成验证回执）
+
 ```bash
 node workflow/bin/run-api-tests.cjs \
   --plan <runtime_root>/api-test-plan.json \
@@ -65,10 +67,34 @@ node workflow/bin/run-api-tests.cjs \
   --output <runtime_root>/api-test-result.json
 ```
 
-执行结果通过 `owk.cjs verify`（绑定输入快照、环境与运行器指纹）写入外部证据回执（`<v3_root>/receipts/`）。runner 结果不回显 response body、JSON 实际值、私有 URL、请求 header 或凭证；失败摘要仍需二次确认脱敏。
+直接运行 `run-api-tests.cjs` 只写入 `--output` 指定的 JSON 结果，**不会**写入 `<v3_root>/receipts/` 验证回执；`--environment` 须与计划中的 `environment.name` 一致，且 `base_url_env` 的 hostname 须命中 `--allow-host`。
+
+### 2. 生成不可变验证回执（`<v3_root>/receipts/`）
+
+需要沉淀可复用的 v3 证据回执时，在目标代码仓库的 `.owk/project.json` 中声明 `kind: "api"` 检查：`binding.plan` 使用**仓内相对路径**（不含凭证），`binding.allow_hosts` 声明允许的 hostname（须与 `base_url_env` 的 hostname 匹配）：
+
+```json
+{
+  "id": "api-smoke",
+  "kind": "api",
+  "suite": "development",
+  "binding": {
+    "plan": ".owk/verify/api-test-plan.json",
+    "allow_hosts": ["test-api.example.test"]
+  }
+}
+```
+
+运行前在当前 Shell 导出所需环境变量（例如 `set -a && source <runtime_root>/test-credentials.env && set +a`，禁止把凭证写入仓库或计划文件），再通过 `owk.cjs verify` 执行并写入外部证据回执（`<v3_root>/receipts/`，绑定输入快照、环境与运行器指纹）：
+
+```bash
+node workflow/bin/owk.cjs verify --root <项目> --check <id>
+```
+
+runner 结果不回显 response body、JSON 实际值、私有 URL、请求 header 或凭证；失败摘要仍需二次确认脱敏。
 
 ## 执行记录（执行器回填）
 
 | 用例    | AC ID  | 状态                                    | attempts | 断言摘要 | 证据回执 run_id / ref | 备注 |
-| ------- | ------ | --------------------------------------- | -------- | -------- | ---------------- | ---- |
-| API-001 | AC-001 | PASS / FAIL / BLOCKED / NOT_RUN / STALE | 1        | 脱敏摘要 | 待填写           |      |
+| ------- | ------ | --------------------------------------- | -------- | -------- | --------------------- | ---- |
+| API-001 | AC-001 | PASS / FAIL / BLOCKED / NOT_RUN / STALE | 1        | 脱敏摘要 | 待填写                |      |

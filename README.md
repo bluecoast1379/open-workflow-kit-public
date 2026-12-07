@@ -69,7 +69,7 @@ node workflow/bin/owk.cjs init-project --root /path/to/repo
 # 2. 托管 Worktree 隔离与候选树验证
 node workflow/bin/owk.cjs worktree create --root /path/to/repo --branch dev-2026-12-02 --base prod
 node workflow/bin/owk.cjs worktree verify-candidate --root /path/to/repo --branch dev-2026-12-02 --target prod
-node workflow/bin/owk.cjs worktree prune --root /path/to/repo --merged-only
+node workflow/bin/owk.cjs worktree prune --root /path/to/repo --merged-only --clean-only
 
 # 3. 实测验证（支持 Zero-Config --cmd 与宿主浏览器 begin/record）
 node workflow/bin/owk.cjs verify --root /path/to/repo --suite development

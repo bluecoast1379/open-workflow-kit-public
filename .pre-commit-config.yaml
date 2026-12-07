@@ -20,7 +20,7 @@ repos:
     rev: v0.49.1
     hooks:
       - id: markdownlint
-        args: ["--fix", "--disable", "MD013,MD033,MD041"]
+        args: ["--fix", "--disable", "MD013", "MD033", "MD041", "--"]
 
   # 本仓库零外部依赖的本地安全门禁
   - repo: local
