@@ -1,10 +1,10 @@
 # 安装与升级
 
-Node.js ≥18。私有仓库需要访问权限，推荐通过已登录的 GitHub CLI 或已配置的 SSH 克隆：
+Node.js ≥18。推荐通过已登录的 GitHub CLI 或已配置的 SSH 克隆：
 
 ```bash
-gh repo clone bluecoast1379/open-workflow-kit
-cd open-workflow-kit
+gh repo clone bluecoast1379/open-workflow-kit-public
+cd open-workflow-kit-public
 node bin/init-workspace.cjs --target ../my-workspace --tools codex --yes
 ```
 

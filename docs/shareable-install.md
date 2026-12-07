@@ -2,13 +2,13 @@
 
 使用有仓库访问权限的 GitHub 账号登录 `gh auth login`，凭证由 GitHub CLI 管理。安装包不依赖公共 npm 发布。
 
-在单独工具目录下载固定版本（`VERSION` 换成要安装的版本，最新版本见 [Releases](https://github.com/bluecoast1379/open-workflow-kit/releases/latest)）：
+在单独工具目录下载固定版本（`VERSION` 换成要安装的版本，最新版本见 [Releases](https://github.com/bluecoast1379/open-workflow-kit-public/releases/latest)）：
 
 ```bash
 VERSION=3.0.0
 mkdir -p owk-v3
 cd owk-v3
-gh release download "v$VERSION" --repo bluecoast1379/open-workflow-kit --pattern "open-workflow-kit-$VERSION.tgz" --pattern SHA256SUMS --pattern RELEASE_MANIFEST.md
+gh release download "v$VERSION" --repo bluecoast1379/open-workflow-kit-public --pattern "open-workflow-kit-$VERSION.tgz" --pattern SHA256SUMS --pattern RELEASE_MANIFEST.md
 shasum -a 256 -c SHA256SUMS
 npm install --prefix . --no-audit --no-fund "./open-workflow-kit-$VERSION.tgz"
 node node_modules/open-workflow-kit/bin/init-workspace.cjs --target /path/to/workspace --tools codex --yes
