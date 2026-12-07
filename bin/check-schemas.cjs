@@ -92,6 +92,8 @@ try {
       removed: [],
       kept: [],
       kept_candidates: [{ path: '/tmp/worktrees/_candidate-1', reason: 'dirty_worktree' }],
+      candidate_scan_error: null,
+      git_prune_skipped: false,
       unmanaged_worktrees: [],
       cleaned_at: now
     },
@@ -100,8 +102,22 @@ try {
   };
   const releaseSchema = schemas.get('release-receipt.schema.json');
   assertInstance(releaseReceipt, releaseSchema, 'v3 release receipt');
-  const { kept_candidates: _omitted, ...legacyCleanup } = releaseReceipt.worktree_cleanup;
-  assertInstance({ ...releaseReceipt, worktree_cleanup: legacyCleanup }, releaseSchema, 'v3 release receipt (legacy without kept_candidates)');
+  assertInstance({
+    ...releaseReceipt,
+    worktree_cleanup: {
+      ...releaseReceipt.worktree_cleanup,
+      candidate_scan_error: 'EACCES: permission denied',
+      git_prune_skipped: true,
+      notice: '候选目录根目录扫描失败（扫描不完整，详见 candidate_scan_error）'
+    }
+  }, releaseSchema, 'v3 release receipt (with candidate_scan_error and git_prune_skipped)');
+  const {
+    kept_candidates: _omitted,
+    candidate_scan_error: _omittedScanErr,
+    git_prune_skipped: _omittedSkip,
+    ...legacyCleanup
+  } = releaseReceipt.worktree_cleanup;
+  assertInstance({ ...releaseReceipt, worktree_cleanup: legacyCleanup }, releaseSchema, 'v3 release receipt (legacy without optional cleanup fields)');
   assertInstance({ ...releaseReceipt, worktree_cleanup: null }, releaseSchema, 'v3 release receipt (null cleanup)');
   if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, kept_candidates: 123 } }, releaseSchema, releaseSchema, '$').length) {
     errors.push('v3 release receipt 必须拒绝数字类型的 worktree_cleanup.kept_candidates');
@@ -114,6 +130,21 @@ try {
   }
   if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, kept_candidates: [{ path: 42, reason: 'dirty_worktree' }] } }, releaseSchema, releaseSchema, '$').length) {
     errors.push('v3 release receipt 必须拒绝非字符串 path 的 kept_candidates 元素');
+  }
+  if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, candidate_scan_error: 123 } }, releaseSchema, releaseSchema, '$').length) {
+    errors.push('v3 release receipt 必须拒绝非字符串/null 的 candidate_scan_error');
+  }
+  if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, candidate_scan_error: '' } }, releaseSchema, releaseSchema, '$').length) {
+    errors.push('v3 release receipt 必须拒绝空字符串 candidate_scan_error');
+  }
+  if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, git_prune_skipped: 'true' } }, releaseSchema, releaseSchema, '$').length) {
+    errors.push('v3 release receipt 必须拒绝非布尔类型的 git_prune_skipped');
+  }
+  if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, git_prune_skipped: 1 } }, releaseSchema, releaseSchema, '$').length) {
+    errors.push('v3 release receipt 必须拒绝数字类型的 git_prune_skipped');
+  }
+  if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, notice: 42 } }, releaseSchema, releaseSchema, '$').length) {
+    errors.push('v3 release receipt 必须拒绝非字符串类型的 worktree_cleanup.notice');
   }
 
   const incident = {

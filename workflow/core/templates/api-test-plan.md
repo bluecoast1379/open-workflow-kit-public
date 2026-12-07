@@ -74,7 +74,7 @@ node workflow/bin/run-api-tests.cjs \
 需要沉淀可复用的 v3 证据回执时，在目标代码仓库的 `.owk/project.json` 中按 `verify.env_keys` 与 `verify.checks` 结构声明 `kind: "api"` 检查：
 
 - `verify.checks` 中配置 `binding.plan`（**仓内相对路径**，不含凭证）与 `binding.allow_hosts`（允许的 hostname，须与 `base_url_env` 的 hostname 匹配）。
-- 在 `verify.env_keys` 或该检查的 `dependencies.env_keys` 中显式声明计划会读取的全部环境变量名（至少包含 `base_url_env` 如 `TEST_BASE_URL`，以及用例引用的其他 `${UPPER_CASE_VAR}` 输入如 `TEST_API_TOKEN`、`REQUEST_ID`）；`owk.cjs verify` 仅对声明键（含默认 `NODE_ENV`）的值计算去噪环境指纹（回执不落盘明文）。已声明环境变量的值改变会改变环境指纹，但仅当不存在与当前指纹匹配的有效 `PASS` 回执（或传入 `--force`）时才会重新请求目标接口；若指纹未变（例如 `base_url_env` 等输入变量未在 `verify.env_keys` / 该检查 `dependencies.env_keys` 中声明时修改目标 URL/端口），或此前已存在与当前指纹匹配且仍有效的 `PASS` 回执（例如切回先前测过的已声明变量值），系统会直接复用该有效 `PASS` 回执而不重新请求。
+- 在 `verify.env_keys` 或该检查的 `dependencies.env_keys` 中显式声明计划会读取的全部环境变量名（至少包含 `base_url_env` 如 `TEST_BASE_URL`，以及用例引用的其他 `${UPPER_CASE_VAR}` 输入如 `TEST_API_TOKEN`、`REQUEST_ID`）；`owk.cjs verify` 仅对声明键（含默认 `NODE_ENV`）的值计算去噪环境指纹（回执不落盘明文）。已声明环境变量的值改变会改变环境指纹；**仅当存在与当前指纹匹配、仍在有效期内的 `PASS` 回执且未传 `--force` 时才复用，否则（含先前仅有 `FAIL`、`PASS` 已过期）会重新请求**。因此，若 `base_url_env` 等输入变量未在 `verify.env_keys` / 该检查 `dependencies.env_keys` 中声明而修改目标 URL/端口导致指纹未变，或切回先前测过的已声明变量值，只要存在与当前指纹匹配、仍在有效期内的 `PASS` 回执且未传 `--force`，系统就会复用该回执而不重新请求。
 
 ```json
 {
@@ -97,7 +97,7 @@ node workflow/bin/run-api-tests.cjs \
 }
 ```
 
-运行前在当前 Shell 显式 `export` 所需环境变量（非敏感字面值建议用单引号包裹，避免 Shell 展开 `$` 等字符；令牌类凭证请用 `read -rs` 交互输入，不进 Shell 历史，不要直接 `source` 原始 dotenv 文件，也禁止把凭证写入仓库或计划文件），再通过 `owk.cjs verify` 执行并写入外部证据回执（`<v3_root>/receipts/`，绑定输入快照、环境与运行器指纹）。当需要强制重新执行并产出新回执时（例如远端测试环境状态变化、切回先前测过的已声明变量值，或 `base_url_env` 未在 `env_keys` 中声明时切换了目标 URL/端口），务必传 `--force`；否则只要存在与当前源码、计划及已声明环境变量指纹匹配的仍有效 `PASS` 回执，系统都会直接复用而不触发新请求：
+运行前在当前 Shell 显式 `export` 所需环境变量（非敏感字面值建议用单引号包裹，避免 Shell 展开 `$` 等字符；令牌类凭证请用 `read -rs` 交互输入，不进 Shell 历史，不要直接 `source` 原始 dotenv 文件，也禁止把凭证写入仓库或计划文件），再通过 `owk.cjs verify` 执行并写入外部证据回执（`<v3_root>/receipts/`，绑定输入快照、环境与运行器指纹）。当需要强制重新执行并产出新回执时（例如远端测试环境状态变化、切回先前测过的已声明变量值，或 `base_url_env` 未在 `env_keys` 中声明时切换了目标 URL/端口），务必传 `--force`；仅当存在与当前源码、计划及已声明环境变量指纹匹配、仍在有效期内的 `PASS` 回执且未传 `--force` 时系统才会复用，否则（含先前仅有 `FAIL`、`PASS` 已过期）会重新请求：
 
 ```bash
 export TEST_BASE_URL='https://test-api.example.test'

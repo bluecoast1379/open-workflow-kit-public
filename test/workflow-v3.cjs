@@ -307,11 +307,14 @@ test('孤儿 _candidate-* 安全清理：tracked/untracked/both 分别保留，�
   const cleanCand = path.join(p.worktreesRoot, '_candidate-clean01');
   git('worktree', 'add', '--detach', cleanCand, 'prod');
 
-  // (c) Broken .git entry -> git status fails -> unverifiable -> must be skipped
+  // (c) Registered git worktree whose gitdir/HEAD is corrupted -> passes exactLive check, fails git status -> unverifiable
   const brokenCand = path.join(p.worktreesRoot, '_candidate-broken01');
-  fs.mkdirSync(brokenCand, { recursive: true });
-  fs.writeFileSync(path.join(brokenCand, '.git'), 'gitdir: /nonexistent/owk-broken-worktree\n');
+  git('worktree', 'add', '--detach', brokenCand, 'prod');
+  const brokenGitDir = fs.readFileSync(path.join(brokenCand, '.git'), 'utf8').trim().replace(/^gitdir:\s*/, '');
   fs.writeFileSync(path.join(brokenCand, 'keep.txt'), 'unverifiable content\n');
+  fs.writeFileSync(path.join(brokenGitDir, 'HEAD'), 'corrupt-head-not-a-ref\n');
+  assert.equal(git('worktree', 'list', '--porcelain').includes(brokenCand), true, 'corrupt HEAD worktree must still be registered in git worktree list');
+  assert.notEqual(spawnSync('git', ['-C', brokenCand, 'status', '--porcelain', '--untracked-files=normal'], { encoding: 'utf8' }).status, 0);
 
   // (d) Clean but locked git worktree -> dry-run & real run must BOTH report locked and not count in removed/reclaimed_bytes
   const lockedCand = path.join(p.worktreesRoot, '_candidate-locked01');
@@ -406,7 +409,10 @@ test('孤儿 _candidate-* 安全清理：tracked/untracked/both 分别保留，�
   );
   assert.equal(realJson.removed_count, dryJson.removed_count);
   assert.equal(realJson.reclaimed_bytes, dryJson.reclaimed_bytes);
+  assert.equal(realJson.git_prune_skipped, true);
+  assert.equal(realJson.candidate_scan_error, null);
   assert.match(realJson.notice || '', /已跳过有未提交改动的候选目录，请手动处理/);
+  assert.match(realJson.notice || '', /git worktree prune/);
 
   // All protected candidates + their contents must remain intact
   assert.equal(fs.readFileSync(path.join(dirtyTracked, 'base.txt'), 'utf8'), 'tracked-only-change\n');
@@ -497,25 +503,49 @@ test('孤儿 _candidate-* 边界加固：worktree list 失败全保、嵌套登�
   assert.equal(new Map(nestedReal.kept_candidates.map(c => [c.path, c.reason])).get(nestedParent), 'unverifiable');
   assert.equal(fs.readFileSync(path.join(nestedChild, 'notes.txt'), 'utf8'), 'nested dirty notes\n');
 
-  // 3. Candidate losing .git survives TWO consecutive prune runs (even after pass 1 runs `git worktree prune`)
+  // 3. Registered candidate losing .git survives TWO consecutive prune runs WITH git registration & private staged index intact
   const lostGitCand = path.join(p.worktreesRoot, '_candidate-lostgit');
   git('worktree', 'add', '--detach', lostGitCand, 'prod');
-  fs.writeFileSync(path.join(lostGitCand, 'wip.txt'), 'survives two prunes\n');
+  const lostGitDir = fs.readFileSync(path.join(lostGitCand, '.git'), 'utf8').trim().replace(/^gitdir:\s*/, '');
+  const lostPrivateIndex = path.join(lostGitDir, 'index');
+  fs.writeFileSync(path.join(lostGitCand, 'base.txt'), 'staged-v1\n');
+  assert.equal(spawnSync('git', ['-C', lostGitCand, 'add', 'base.txt'], { encoding: 'utf8' }).status, 0);
+  assert.equal(fs.existsSync(lostPrivateIndex), true);
+  fs.writeFileSync(path.join(lostGitCand, 'base.txt'), 'working-v2\n');
   fs.unlinkSync(path.join(lostGitCand, '.git'));
 
   const pass1 = await worktree.prune(repo, {});
   assert.equal(pass1.removed.some(r => r.path === lostGitCand), false);
   assert.equal(new Map(pass1.kept_candidates.map(c => [c.path, c.reason])).get(lostGitCand), 'unverifiable');
-  assert.equal(fs.readFileSync(path.join(lostGitCand, 'wip.txt'), 'utf8'), 'survives two prunes\n');
+  assert.equal(pass1.git_prune_skipped, true);
+  assert.match(pass1.notice || '', /git worktree prune/);
+  assert.equal(git('worktree', 'list', '--porcelain').includes(lostGitCand), true, 'pass 1 must keep git worktree registration');
+  assert.equal(fs.existsSync(lostPrivateIndex), true, 'pass 1 must preserve private index file');
+  assert.equal(spawnSync('git', ['--git-dir', lostGitDir, 'show', ':base.txt'], { encoding: 'utf8' }).stdout, 'staged-v1\n');
+  assert.equal(fs.readFileSync(path.join(lostGitCand, 'base.txt'), 'utf8'), 'working-v2\n');
 
   const pass2 = await worktree.prune(repo, {});
   assert.equal(pass2.removed.some(r => r.path === lostGitCand), false);
-  assert.equal(new Map(pass2.kept_candidates.map(c => [c.path, c.reason])).get(lostGitCand), 'not_a_git_worktree');
-  assert.equal(fs.readFileSync(path.join(lostGitCand, 'wip.txt'), 'utf8'), 'survives two prunes\n');
-  assert.match(pass2.notice || '', /非空非 Git 候选目录/);
+  assert.equal(new Map(pass2.kept_candidates.map(c => [c.path, c.reason])).get(lostGitCand), 'unverifiable');
+  assert.equal(pass2.git_prune_skipped, true);
+  assert.equal(git('worktree', 'list', '--porcelain').includes(lostGitCand), true, 'pass 2 must still keep git worktree registration');
+  assert.equal(fs.existsSync(lostPrivateIndex), true, 'pass 2 must still preserve private index file');
+  assert.equal(spawnSync('git', ['--git-dir', lostGitDir, 'show', ':base.txt'], { encoding: 'utf8' }).stdout, 'staged-v1\n');
+  assert.equal(fs.readFileSync(path.join(lostGitCand, 'base.txt'), 'utf8'), 'working-v2\n');
 
-  // Tidy teardown
+  // Verify clean full sweep DOES execute git worktree prune (git_prune_skipped === false)
+  fs.rmSync(lostGitCand, { recursive: true, force: true });
   git('worktree', 'remove', '--force', nestedChild);
+  fs.rmdirSync(nestedParent);
+  const cleanCalls = [];
+  const cleanSpyGit = (cwd, args) => {
+    cleanCalls.push(args.slice());
+    return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+  };
+  const cleanPass = worktree.pruneUnlocked(repo, p, { runGit: cleanSpyGit });
+  assert.equal(cleanPass.git_prune_skipped, false);
+  assert.equal(cleanPass.candidate_scan_error, null);
+  assert.equal(cleanCalls.some(a => a[0] === 'worktree' && a[1] === 'prune'), true, 'clean sweep must execute git worktree prune');
 });
 
 test('托管与孤儿交叉护栏：顶层符号链接不中断写回、--branch _candidate-feature 不被误删、--clean-only 遇 locked 不回退强删', async () => {
@@ -587,7 +617,7 @@ test('托管与孤儿交叉护栏：顶层符号链接不中断写回、--branch
   assert.equal(fs.existsSync(wtCandNamed.path), false);
   assert.equal(io.readJson(regPath).worktrees.some(w => w.id === wtCandNamed.id), false);
 
-  // 3. Registry path with --clean-only encountering a locked worktree must keep it as remove_failed and NOT fall back to --force or fs.rmSync
+  // 3. Registry path with --clean-only encountering a locked worktree must keep it as locked in both dry-run and real run and NOT fall back to --force or fs.rmSync
   const wtLockedReg = await worktree.create(repo, { branch: 'dev-locked-reg', base: 'prod' });
   fs.writeFileSync(path.join(wtLockedReg.path, 'locked.txt'), 'locked-managed\n');
   assert.equal(spawnSync('git', ['-C', wtLockedReg.path, 'add', 'locked.txt']).status, 0);
@@ -598,12 +628,15 @@ test('托管与孤儿交叉护栏：顶层符号链接不中断写回、--branch
   const lockedDry = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true, requireCommits: true, dryRun: true });
   assert.equal(lockedDry.removed_count, 0);
   assert.equal(lockedDry.reclaimed_bytes, 0);
-  assert.equal(lockedDry.kept.some(k => k.id === wtLockedReg.id && k.reason === 'remove_failed'), true);
+  assert.equal(lockedDry.kept.some(k => k.id === wtLockedReg.id && k.reason === 'locked'), true);
+  assert.equal(lockedDry.git_prune_skipped, true);
 
   const lockedReal = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true, requireCommits: true });
   assert.equal(lockedReal.removed_count, 0);
   assert.equal(lockedReal.reclaimed_bytes, 0);
-  assert.equal(lockedReal.kept.some(k => k.id === wtLockedReg.id && k.reason === 'remove_failed'), true);
+  assert.equal(lockedReal.kept.some(k => k.id === wtLockedReg.id && k.reason === 'locked'), true);
+  assert.equal(lockedReal.git_prune_skipped, true);
+  assert.match(lockedReal.notice || '', /已锁定的托管条目/);
   assert.equal(fs.existsSync(wtLockedReg.path), true);
   assert.equal(fs.readFileSync(path.join(wtLockedReg.path, 'locked.txt'), 'utf8'), 'locked-managed\n');
   assert.equal(io.readJson(regPath).worktrees.some(w => w.id === wtLockedReg.id), true);
@@ -611,6 +644,262 @@ test('托管与孤儿交叉护栏：顶层符号链接不中断写回、--branch
   // Tidy teardown
   git('worktree', 'unlock', wtLockedReg.path);
   git('worktree', 'remove', wtLockedReg.path);
+});
+
+test('第 3 轮安全加固：托管符号链接不伤及目标、离线锁定保登记、悬空 _candidate 链接不重报、fresh 候选受保护、嵌套 .git/子模块及不可读上报', async () => {
+  const repo = tempDir();
+  const git = initGitRepo(repo);
+  fs.writeFileSync(path.join(repo, 'base.txt'), 'v1\n');
+  git('add', '.');
+  git('commit', '-qm', 'prod baseline');
+  git('branch', '-M', 'prod');
+
+  const p = storage.resolve(repo);
+  const regPath = path.join(p.v3Root, 'worktrees.json');
+
+  // 1. Old managed path replaced with symlink pointing to ANOTHER managed worktree under the same worktreesRoot:
+  //    default prune (no --clean-only) must skip with reason 'symlink', keep registry entry, and leave target's saved-link untouched.
+  const wtTarget = await worktree.create(repo, { branch: 'dev-sym-target', base: 'prod' });
+  fs.writeFileSync(path.join(wtTarget.path, 'real.txt'), 'target-file\n');
+  assert.equal(spawnSync('git', ['-C', wtTarget.path, 'add', 'real.txt']).status, 0);
+  assert.equal(spawnSync('git', ['-C', wtTarget.path, 'commit', '-qm', 'unmerged target commit']).status, 0);
+  const savedLink = path.join(wtTarget.path, 'saved-link');
+  fs.symlinkSync(path.join(wtTarget.path, 'real.txt'), savedLink);
+
+  const wtReplaced = await worktree.create(repo, { branch: 'dev-sym-replaced', base: 'prod' });
+  fs.writeFileSync(path.join(wtReplaced.path, 'old.txt'), 'old\n');
+  assert.equal(spawnSync('git', ['-C', wtReplaced.path, 'add', 'old.txt']).status, 0);
+  assert.equal(spawnSync('git', ['-C', wtReplaced.path, 'commit', '-qm', 'old']).status, 0);
+  git('merge', '--no-ff', '-m', 'merge old', 'dev-sym-replaced');
+  git('worktree', 'remove', '--force', wtReplaced.path);
+  fs.symlinkSync(wtTarget.path, wtReplaced.path);
+
+  const defaultPruneSym = await worktree.prune(repo, { mergedOnly: true });
+  assert.equal(defaultPruneSym.removed.some(r => r.id === wtReplaced.id), false);
+  assert.equal(defaultPruneSym.kept.some(k => k.id === wtReplaced.id && k.reason === 'symlink'), true);
+  assert.equal(defaultPruneSym.kept.some(k => k.id === wtTarget.id && k.reason === 'unmerged_into_prod'), true);
+  assert.equal(defaultPruneSym.git_prune_skipped, true);
+  assert.match(defaultPruneSym.notice || '', /符号链接托管条目/);
+  assert.equal(fs.lstatSync(wtReplaced.path).isSymbolicLink(), true);
+  assert.equal(fs.lstatSync(savedLink).isSymbolicLink(), true, 'saved-link inside symlink target worktree must remain intact');
+  assert.equal(io.readJson(regPath).worktrees.some(w => w.id === wtReplaced.id), true, 'registry entry for symlinked managed path must be preserved');
+
+  // Clean up symlink fixture before next sub-case
+  fs.unlinkSync(wtReplaced.path);
+  const cleanupReplaced = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true });
+  assert.equal(cleanupReplaced.removed.some(r => r.id === wtReplaced.id), true);
+  fs.unlinkSync(savedLink);
+  git('worktree', 'remove', '--force', wtTarget.path);
+  await worktree.prune(repo, {});
+
+  // 2. Offline locked managed worktree preserves OWK registration; list failure also preserves it; unlocked offline cleans up.
+  const wtOfflineLocked = await worktree.create(repo, { branch: 'dev-offline-locked', base: 'prod' });
+  fs.writeFileSync(path.join(wtOfflineLocked.path, 'off.txt'), 'off\n');
+  assert.equal(spawnSync('git', ['-C', wtOfflineLocked.path, 'add', 'off.txt']).status, 0);
+  assert.equal(spawnSync('git', ['-C', wtOfflineLocked.path, 'commit', '-qm', 'off']).status, 0);
+  git('merge', '--no-ff', '-m', 'merge off', 'dev-offline-locked');
+  git('worktree', 'lock', wtOfflineLocked.path);
+  fs.rmSync(wtOfflineLocked.path, { recursive: true, force: true });
+
+  const offlineDry = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true, dryRun: true });
+  assert.equal(offlineDry.removed_count, 0);
+  assert.equal(offlineDry.kept.some(k => k.id === wtOfflineLocked.id && k.reason === 'locked_or_unverifiable_offline'), true);
+  assert.equal(offlineDry.git_prune_skipped, true);
+
+  const offlineReal = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true });
+  assert.equal(offlineReal.removed_count, 0);
+  assert.equal(offlineReal.kept.some(k => k.id === wtOfflineLocked.id && k.reason === 'locked_or_unverifiable_offline'), true);
+  assert.equal(offlineReal.git_prune_skipped, true);
+  assert.match(offlineReal.notice || '', /已锁定或离线无法验证的托管条目/);
+  assert.equal(io.readJson(regPath).worktrees.some(w => w.id === wtOfflineLocked.id), true);
+  assert.equal(git('worktree', 'list', '--porcelain').includes(wtOfflineLocked.path), true);
+
+  // Unlock offline worktree -> if worktree list fails, STILL preserve; when list succeeds, clean stale registration
+  git('worktree', 'unlock', wtOfflineLocked.path);
+  const offlineListFail = worktree.pruneUnlocked(repo, p, {
+    mergedOnly: true,
+    cleanOnly: true,
+    runGit: (cwd, args) => (args[0] === 'worktree' && args[1] === 'list'
+      ? { status: 128, stdout: '', stderr: 'simulated list failure' }
+      : spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }))
+  });
+  assert.equal(offlineListFail.kept.some(k => k.id === wtOfflineLocked.id && k.reason === 'locked_or_unverifiable_offline'), true);
+  assert.equal(offlineListFail.git_prune_skipped, true);
+  assert.equal(io.readJson(regPath).worktrees.some(w => w.id === wtOfflineLocked.id), true);
+
+  const offlineUnlocked = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true });
+  assert.equal(offlineUnlocked.removed.some(r => r.id === wtOfflineLocked.id), true);
+  assert.equal(io.readJson(regPath).worktrees.some(w => w.id === wtOfflineLocked.id), false);
+
+  // 3. Managed `_candidate-*` path replaced by dangling symlink must appear ONLY in kept (reason 'symlink'),
+  //    never duplicated in removed or kept_candidates.
+  const wtCandDangling = await worktree.create(repo, { branch: '_candidate-dangling-reg', base: 'prod' });
+  git('worktree', 'remove', '--force', wtCandDangling.path);
+  fs.symlinkSync('/nonexistent/owk-dangling-managed-cand', wtCandDangling.path);
+
+  const danglingRes = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true });
+  assert.equal(danglingRes.kept.some(k => k.id === wtCandDangling.id && k.reason === 'symlink'), true);
+  assert.equal(danglingRes.removed.some(r => r.path === wtCandDangling.path), false);
+  assert.equal(danglingRes.kept_candidates.some(c => c.path === wtCandDangling.path), false);
+  assert.equal(io.readJson(regPath).worktrees.some(w => w.id === wtCandDangling.id), true);
+  fs.unlinkSync(wtCandDangling.path);
+  await worktree.prune(repo, {});
+
+  // 4. Default OWK_CANDIDATE_MIN_AGE_MS (600000 ms) protects fresh _candidate-* directories with reason 'recent';
+  //    invalid env values fall back to default; '0' allows immediate cleanup.
+  const freshCleanCand = path.join(p.worktreesRoot, '_candidate-fresh-clean');
+  git('worktree', 'add', '--detach', freshCleanCand, 'prod');
+  const freshEmptyDir = path.join(p.worktreesRoot, '_candidate-fresh-empty');
+  fs.mkdirSync(freshEmptyDir, { recursive: true });
+
+  const prevMinAge = process.env.OWK_CANDIDATE_MIN_AGE_MS;
+  try {
+    delete process.env.OWK_CANDIDATE_MIN_AGE_MS;
+    const defaultAgeRes = await worktree.prune(repo, {});
+    const defaultKeptMap = new Map(defaultAgeRes.kept_candidates.map(c => [c.path, c.reason]));
+    assert.equal(defaultAgeRes.removed_count, 0);
+    assert.equal(defaultKeptMap.get(freshCleanCand), 'recent');
+    assert.equal(defaultKeptMap.get(freshEmptyDir), 'recent');
+    assert.equal(defaultAgeRes.git_prune_skipped, true);
+    assert.match(defaultAgeRes.notice || '', /近期活跃候选目录/);
+    assert.equal(fs.existsSync(freshCleanCand), true);
+    assert.equal(fs.existsSync(freshEmptyDir), true);
+
+    for (const invalidVal of ['not-a-number', '-500', '']) {
+      process.env.OWK_CANDIDATE_MIN_AGE_MS = invalidVal;
+      const fallbackRes = await worktree.prune(repo, {});
+      assert.equal(fallbackRes.removed_count, 0, `invalid OWK_CANDIDATE_MIN_AGE_MS=${JSON.stringify(invalidVal)} must fall back to default`);
+      assert.equal(new Map(fallbackRes.kept_candidates.map(c => [c.path, c.reason])).get(freshCleanCand), 'recent');
+    }
+
+    process.env.OWK_CANDIDATE_MIN_AGE_MS = '0';
+    const zeroAgeRes = await worktree.prune(repo, {});
+    assert.equal(zeroAgeRes.removed_count, 2);
+    assert.equal(zeroAgeRes.git_prune_skipped, false);
+    assert.equal(fs.existsSync(freshCleanCand), false);
+    assert.equal(fs.existsSync(freshEmptyDir), false);
+  } finally {
+    if (prevMinAge === undefined) delete process.env.OWK_CANDIDATE_MIN_AGE_MS;
+    else process.env.OWK_CANDIDATE_MIN_AGE_MS = prevMinAge;
+  }
+
+  // 5. Clean worktree containing an initialized submodule (nested .git) is kept with reason 'has_nested_git'
+  //    consistently in dry-run and real run for BOTH orphan candidate and managed --clean-only entries.
+  const subOrigin = tempDir('owk-submod-origin-');
+  const subGit = initGitRepo(subOrigin);
+  fs.writeFileSync(path.join(subOrigin, 'lib.txt'), 'submodule-v1\n');
+  subGit('add', '.');
+  subGit('commit', '-qm', 'init submodule');
+  assert.equal(
+    spawnSync('git', ['-C', repo, '-c', 'protocol.file.allow=always', 'submodule', 'add', subOrigin, 'deps/sub'], { encoding: 'utf8' }).status,
+    0
+  );
+  git('commit', '-qm', 'add submodule to prod');
+
+  const submodCand = path.join(p.worktreesRoot, '_candidate-submod01');
+  git('worktree', 'add', '--detach', submodCand, 'prod');
+  assert.equal(
+    spawnSync('git', ['-C', submodCand, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init'], { encoding: 'utf8' }).status,
+    0
+  );
+  assert.equal(spawnSync('git', ['-C', submodCand, 'status', '--porcelain', '--untracked-files=normal'], { encoding: 'utf8' }).stdout.trim(), '');
+
+  const wtSubmodManaged = await worktree.create(repo, { branch: 'dev-submod-managed', base: 'prod' });
+  assert.equal(
+    spawnSync('git', ['-C', wtSubmodManaged.path, '-c', 'protocol.file.allow=always', 'submodule', 'update', '--init'], { encoding: 'utf8' }).status,
+    0
+  );
+  fs.writeFileSync(path.join(wtSubmodManaged.path, 'feature.txt'), 'submod-feat\n');
+  assert.equal(spawnSync('git', ['-C', wtSubmodManaged.path, 'add', 'feature.txt']).status, 0);
+  assert.equal(spawnSync('git', ['-C', wtSubmodManaged.path, 'commit', '-qm', 'submod feat']).status, 0);
+  git('merge', '--no-ff', '-m', 'merge submod feat', 'dev-submod-managed');
+
+  const subDry = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true, dryRun: true });
+  assert.equal(subDry.removed_count, 0);
+  assert.equal(subDry.reclaimed_bytes, 0);
+  assert.equal(subDry.kept_candidates.some(c => c.path === submodCand && c.reason === 'has_nested_git'), true);
+  assert.equal(subDry.kept.some(k => k.id === wtSubmodManaged.id && k.reason === 'has_nested_git'), true);
+  assert.equal(subDry.git_prune_skipped, true);
+
+  const subReal = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true });
+  assert.equal(subReal.removed_count, 0);
+  assert.equal(subReal.reclaimed_bytes, 0);
+  assert.equal(subReal.kept_candidates.some(c => c.path === submodCand && c.reason === 'has_nested_git'), true);
+  assert.equal(subReal.kept.some(k => k.id === wtSubmodManaged.id && k.reason === 'has_nested_git'), true);
+  assert.equal(subReal.git_prune_skipped, true);
+  assert.match(subReal.notice || '', /嵌套 \.git\/子模块/);
+  assert.equal(fs.existsSync(submodCand), true);
+  assert.equal(fs.existsSync(wtSubmodManaged.path), true);
+  assert.equal(io.readJson(regPath).worktrees.some(w => w.id === wtSubmodManaged.id), true);
+
+  // Clean up submodule fixtures
+  git('worktree', 'remove', '--force', '--force', submodCand);
+  git('worktree', 'remove', '--force', '--force', wtSubmodManaged.path);
+  await worktree.prune(repo, {});
+
+  // 6. Unreadable worktreesRoot readdir -> candidate_scan_error (non-null) + notice + git_prune_skipped=true;
+  //    Single candidate lstat/scan error -> kept_candidates reason 'unreadable' + git_prune_skipped=true.
+  const unreadableLstatCand = path.join(p.worktreesRoot, '_candidate-unreadable-lstat');
+  const unreadableScanCand = path.join(p.worktreesRoot, '_candidate-unreadable-scan');
+  fs.mkdirSync(unreadableLstatCand, { recursive: true });
+  fs.mkdirSync(unreadableScanCand, { recursive: true });
+  fs.writeFileSync(path.join(unreadableScanCand, 'data.txt'), 'secret-untouched\n');
+
+  const origReaddirSync = fs.readdirSync;
+  const origLstatSync = fs.lstatSync;
+  try {
+    // (6a) worktreesRoot readdirSync throws EACCES
+    fs.readdirSync = (target, ...rest) => {
+      if (path.resolve(String(target)) === path.resolve(p.worktreesRoot)) {
+        const err = new Error(`EACCES: permission denied, scandir '${target}'`);
+        err.code = 'EACCES';
+        throw err;
+      }
+      return origReaddirSync.call(fs, target, ...rest);
+    };
+    const rootErrCalls = [];
+    const rootErrRes = worktree.pruneUnlocked(repo, p, {
+      runGit: (cwd, args) => {
+        rootErrCalls.push(args.slice());
+        return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+      }
+    });
+    assert.equal(typeof rootErrRes.candidate_scan_error, 'string');
+    assert.match(rootErrRes.candidate_scan_error, /EACCES/);
+    assert.equal(rootErrRes.git_prune_skipped, true);
+    assert.match(rootErrRes.notice || '', /候选目录根目录扫描失败/);
+    assert.match(rootErrRes.notice || '', /git worktree prune/);
+    assert.equal(rootErrCalls.some(a => a[0] === 'worktree' && a[1] === 'prune'), false);
+
+    // (6b) Single candidate lstatSync fails and another candidate readdirSync fails
+    fs.readdirSync = (target, ...rest) => {
+      if (path.resolve(String(target)) === path.resolve(unreadableScanCand)) {
+        const err = new Error(`EACCES: permission denied, scandir '${target}'`);
+        err.code = 'EACCES';
+        throw err;
+      }
+      return origReaddirSync.call(fs, target, ...rest);
+    };
+    fs.lstatSync = (target, ...rest) => {
+      if (path.resolve(String(target)) === path.resolve(unreadableLstatCand)) {
+        const err = new Error(`EACCES: permission denied, lstat '${target}'`);
+        err.code = 'EACCES';
+        throw err;
+      }
+      return origLstatSync.call(fs, target, ...rest);
+    };
+    const itemErrRes = worktree.pruneUnlocked(repo, p, {});
+    const itemErrKept = new Map(itemErrRes.kept_candidates.map(c => [c.path, c.reason]));
+    assert.equal(itemErrRes.candidate_scan_error, null);
+    assert.equal(itemErrKept.get(unreadableLstatCand), 'unreadable');
+    assert.equal(itemErrKept.get(unreadableScanCand), 'unreadable');
+    assert.equal(itemErrRes.git_prune_skipped, true);
+    assert.match(itemErrRes.notice || '', /无法读取或扫描出错的候选目录/);
+  } finally {
+    fs.readdirSync = origReaddirSync;
+    fs.lstatSync = origLstatSync;
+  }
+  assert.equal(fs.readFileSync(path.join(unreadableScanCand, 'data.txt'), 'utf8'), 'secret-untouched\n');
 });
 
 test('异构对抗审查门禁：禁止自审、拒绝旧 commit、要求证据、变更后自动失效、打回自动写缺陷池', async () => {

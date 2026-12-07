@@ -383,6 +383,8 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
       removed: [],
       kept: [],
       kept_candidates: [],
+      candidate_scan_error: null,
+      git_prune_skipped: false,
       unmanaged_worktrees: [],
       cleaned_at: new Date().toISOString()
     };
@@ -410,6 +412,9 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
         reason: item.reason
       })),
       kept_candidates: pruned.kept_candidates || [],
+      candidate_scan_error: pruned.candidate_scan_error ?? null,
+      git_prune_skipped: pruned.git_prune_skipped === true,
+      ...(pruned.notice ? { notice: pruned.notice } : {}),
       unmanaged_worktrees: pruned.unmanaged_worktrees,
       cleaned_at: new Date().toISOString()
     };
@@ -423,6 +428,8 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
       removed: [],
       kept: [],
       kept_candidates: [],
+      candidate_scan_error: null,
+      git_prune_skipped: true,
       unmanaged_worktrees: [],
       cleaned_at: new Date().toISOString()
     };
