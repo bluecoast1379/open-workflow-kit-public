@@ -91,14 +91,30 @@ try {
       reclaimed_bytes: 0,
       removed: [],
       kept: [],
-      kept_candidates: [],
+      kept_candidates: [{ path: '/tmp/worktrees/_candidate-1', reason: 'dirty_worktree' }],
       unmanaged_worktrees: [],
       cleaned_at: now
     },
     started_at: now,
     updated_at: now
   };
-  assertInstance(releaseReceipt, schemas.get('release-receipt.schema.json'), 'v3 release receipt');
+  const releaseSchema = schemas.get('release-receipt.schema.json');
+  assertInstance(releaseReceipt, releaseSchema, 'v3 release receipt');
+  const { kept_candidates: _omitted, ...legacyCleanup } = releaseReceipt.worktree_cleanup;
+  assertInstance({ ...releaseReceipt, worktree_cleanup: legacyCleanup }, releaseSchema, 'v3 release receipt (legacy without kept_candidates)');
+  assertInstance({ ...releaseReceipt, worktree_cleanup: null }, releaseSchema, 'v3 release receipt (null cleanup)');
+  if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, kept_candidates: 123 } }, releaseSchema, releaseSchema, '$').length) {
+    errors.push('v3 release receipt 必须拒绝数字类型的 worktree_cleanup.kept_candidates');
+  }
+  if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, kept_candidates: [{ path: '/tmp/worktrees/_candidate-1' }] } }, releaseSchema, releaseSchema, '$').length) {
+    errors.push('v3 release receipt 必须拒绝缺少 reason 的 kept_candidates 元素');
+  }
+  if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, kept_candidates: [{ reason: 'dirty_worktree' }] } }, releaseSchema, releaseSchema, '$').length) {
+    errors.push('v3 release receipt 必须拒绝缺少 path 的 kept_candidates 元素');
+  }
+  if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, kept_candidates: [{ path: 42, reason: 'dirty_worktree' }] } }, releaseSchema, releaseSchema, '$').length) {
+    errors.push('v3 release receipt 必须拒绝非字符串 path 的 kept_candidates 元素');
+  }
 
   const incident = {
     schema_version: '3.0',

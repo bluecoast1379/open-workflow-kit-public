@@ -34,7 +34,32 @@
     "steps": { "type": "array" },
     "post_verify": { "type": ["object", "null"] },
     "auto_prune_worktrees": { "type": "boolean" },
-    "worktree_cleanup": { "type": ["object", "null"] },
+    "worktree_cleanup": {
+      "type": ["object", "null"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "status": { "enum": ["skipped", "completed", "error"] },
+        "reason": { "type": "string" },
+        "error": { "type": "string" },
+        "removed_count": { "type": "integer", "minimum": 0 },
+        "reclaimed_bytes": { "type": "integer", "minimum": 0 },
+        "removed": { "type": "array" },
+        "kept": { "type": "array" },
+        "kept_candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "reason"],
+            "properties": {
+              "path": { "type": "string", "minLength": 1 },
+              "reason": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "unmanaged_worktrees": { "type": "array" },
+        "cleaned_at": { "type": "string", "format": "date-time" }
+      }
+    },
     "started_at": { "type": "string", "format": "date-time" },
     "updated_at": { "type": "string", "format": "date-time" }
   }
