@@ -9,7 +9,7 @@
 >
 > - Six intent-based entry commands: plan, design, build, test/review, deploy, maintain.
 > - One CLI (`workflow/bin/owk.cjs`) for managed git worktrees, verification evidence receipts, heterogeneous review gates (author ≠ reviewer), secret scanning, multi-step releases, smoke checks and lesson hardening.
-> - Quick start: `git clone https://github.com/bluecoast1379/open-workflow-kit-public.git && cd open-workflow-kit-public && node bin/init-workspace.cjs --target ../my-workspace --tools codex,claude --yes`
+> - Quick start: `git clone https://github.com/bluecoast1379/open-workflow-kit-public.git && cd open-workflow-kit-public && mkdir -p ../my-workspace && node bin/init-workspace.cjs --target ../my-workspace --tools codex,claude --yes`
 > - Documentation is currently in Chinese. Licensed under Apache-2.0; see [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
 
 面向多 Agent 的确定性软件工程闭环底座。零运行时第三方依赖（Node.js >= 18），**纯协议、零模型调用**，支持 Codex、Claude Code、Cursor、GitHub Copilot、CodeBuddy、Kiro 和 Trae 七个官方项目级适配。
@@ -43,9 +43,10 @@ git clone https://github.com/bluecoast1379/open-workflow-kit-public.git
 cd open-workflow-kit-public
 ```
 
-然后初始化目标工作区：
+然后初始化目标工作区（目标目录须已存在）：
 
 ```bash
+mkdir -p ../my-workspace
 node bin/init-workspace.cjs --target ../my-workspace --tools codex,claude --yes
 ```
 

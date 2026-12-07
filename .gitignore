@@ -16,14 +16,12 @@ dist/
 /workflow/local/
 /workflow/.open-workflow-kit-*
 
-# Local environment, editors and tool caches
-.env
-.env.*
-!.env.example
-.idea/
-.vscode/
-*.swp
-Thumbs.db
-coverage/
-.npm-cache/
-.workflow-state/
+# Local environment and tool caches (root only, so ignored files can never be packed from bin/, docs/, examples/ etc.)
+/.env
+/.env.*
+!/.env.example
+/.idea/
+/.vscode/
+/coverage/
+/.npm-cache/
+/.workflow-state/
