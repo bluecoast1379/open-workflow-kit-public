@@ -4,6 +4,7 @@
   "private": true,
   "description": "面向多 Agent 的确定性软件工程闭环底座：6 个编号入口、托管 Worktree、跨 Agent 实测证据、异构对抗审查、多组件安全发布与教训硬化。",
   "keywords": [
+    "ai-agents",
     "agent-workflow",
     "workflow",
     "codex",
@@ -26,6 +27,7 @@
   "bugs": {
     "url": "https://github.com/bluecoast1379/open-workflow-kit-public/issues"
   },
+  "author": "bluecoast1379",
   "files": [
     "README.md",
     "INIT.md",

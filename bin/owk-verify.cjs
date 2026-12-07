@@ -83,7 +83,7 @@ function resolveCommand(root, command, environment = process.env) {
 }
 
 // Denoised environment fingerprint: NEVER hashes ambient terminal/agent session vars
-// (SHLVL, TERM_SESSION_ID, CODEX_*, CLAUDE_*, AGY_*, etc.) so Codex/Gemini/Claude/Grok Bot
+// (SHLVL, TERM_SESSION_ID, CODEX_*, CLAUDE_*, AGY_*, etc.) so Codex/Gemini/Claude/other agents
 // seamlessly share and trust valid evidence receipts.
 function computeFingerprints(execRoot, storageCtx, contract, check, snapshot, options = {}) {
   const deps = check.dependencies;

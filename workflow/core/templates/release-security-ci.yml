@@ -7,18 +7,20 @@ jobs:
   release-security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           path: app
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bluecoast1379/open-workflow-kit-public
           ref: REPLACE_WITH_REVIEWED_TOOL_COMMIT
           path: security-tool
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version: 22
       - name: Scan source and full history
         run: |
           node security-tool/bin/check-release-secrets.cjs --root app --mode worktree

@@ -1,8 +1,10 @@
 # 安全策略
 
+> **English:** Please report vulnerabilities privately through [GitHub Private Vulnerability Reporting](https://github.com/bluecoast1379/open-workflow-kit-public/security/advisories/new). Do not open public issues for security problems, and never include secrets, credentials or private data. Security fixes land on the default branch (`prod`) first and are released manually by the maintainer.
+
 ## 支持版本
 
-公开项目默认支持最新发布版本。安全修复优先进入默认分支，再由维护者手动发布。
+默认支持最新发布版本。安全修复优先进入默认分支 `prod`，再由维护者手动发布。
 
 ## 报告漏洞
 
@@ -33,7 +35,6 @@
 ```bash
 npm run check
 npm run check:history
-npm run check:rules
 npm run check:adapters
 npm run check:links
 npm run build:release

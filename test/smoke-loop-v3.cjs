@@ -155,9 +155,9 @@ test('IMP-1/2/3/8 防抖确认、零重复事故、Schema 合规、cooling_down 
   assert.equal(stCool.exit_code, 1);
 
   // Control plane attempts auto-fix #1 and #2 -> allowed; #3 -> circuit breaker trips!
-  assert.equal((await smoke.attempt(repo, fp, { ticket: 'GROK-101' })).attempt_number, 1);
-  assert.equal((await smoke.attempt(repo, fp, { ticket: 'GROK-102' })).attempt_number, 2);
-  const a3 = await smoke.attempt(repo, fp, { ticket: 'GROK-103' });
+  assert.equal((await smoke.attempt(repo, fp, { ticket: 'OPS-101' })).attempt_number, 1);
+  assert.equal((await smoke.attempt(repo, fp, { ticket: 'OPS-102' })).attempt_number, 2);
+  const a3 = await smoke.attempt(repo, fp, { ticket: 'OPS-103' });
   assert.equal(a3.exit_code, 3);
   assert.equal(a3.circuit_open, true);
   assert.equal(a3.escalate_human, true);

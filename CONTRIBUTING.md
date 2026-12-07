@@ -1,8 +1,12 @@
 # 贡献说明
 
+> **English:** Contributions are welcome. Fork the repository, create a branch from `prod`, run `npm run check` (plus `npm run check:history` and `npm run build:release`), and open a pull request against `prod`. Keep changes generic and tool-agnostic, use only synthetic examples, and never include private company names, internal URLs, logs, credentials or customer data. By contributing you agree that your contribution is licensed under the Apache License 2.0.
+
 感谢改进 Open Workflow Kit。本项目坚持三个原则：workflow core 保持通用、本地优先、工具无关。
 
 ## 提交 PR 前
+
+从 `prod` 拉出你的分支，PR 的目标分支也是 `prod`。
 
 先运行：
 
@@ -53,3 +57,7 @@ cat dist/RELEASE_MANIFEST.md
 ## 提交历史
 
 公开发布前，维护者应检查 commit message 和变更文件是否包含私有引用。如果私有数据进入尚未发布的历史，应在 push 前改写历史；如果泄露的是敏感凭证，应轮换对应密钥。
+
+## 许可证
+
+提交贡献即表示你同意该贡献按 [Apache License 2.0](LICENSE) 授权。
