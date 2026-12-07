@@ -1,6 +1,6 @@
 # 安全策略
 
-> **English:** Please report vulnerabilities privately through [GitHub Private Vulnerability Reporting](https://github.com/bluecoast1379/open-workflow-kit-public/security/advisories/new). Do not open public issues for security problems, and never include secrets, credentials or private data. Security fixes land on the default branch (`prod`) first and are released manually by the maintainer.
+> **English:** Please report vulnerabilities privately through [GitHub Private Vulnerability Reporting](https://github.com/bluecoast1379/open-workflow-kit-public/security/advisories/new). Do not disclose vulnerability details in public issues, and never include secrets, credentials or private data. If Private Vulnerability Reporting is unavailable, use the "Contact maintainer privately / 私下联系维护者" issue template only as a public, details-free request for a private contact channel; send the actual report through that private channel. Security fixes land on the default branch (`prod`) first and are released manually by the maintainer.
 
 ## 支持版本
 
@@ -10,7 +10,7 @@
 
 不要在公开 issue 中提交密钥、凭证、私有 URL、客户数据、私有源码、日志、数据库导出或生产配置。
 
-请通过 [GitHub Private Vulnerability Reporting](https://github.com/bluecoast1379/open-workflow-kit-public/security/advisories/new) 私密报告安全问题，并只提供定位问题所需的最小上下文。若该入口暂不可用，不要转到公开 issue；请先通过不含敏感细节的普通消息联系维护者，索取一次性私有提交方式。
+请通过 [GitHub Private Vulnerability Reporting](https://github.com/bluecoast1379/open-workflow-kit-public/security/advisories/new) 私密报告安全问题，并只提供定位问题所需的最小上下文。若该入口暂不可用，不要在公开 issue 中披露任何漏洞细节；请使用「Contact maintainer privately / 私下联系维护者」issue 模板提交一条不含任何细节的联系请求，维护者会提供私下提交方式。
 
 ## 范围
 

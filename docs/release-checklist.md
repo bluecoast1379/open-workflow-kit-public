@@ -1,6 +1,6 @@
 # 发布验证
 
-- 运行 npm run check，验证命令、schema、能力、七平台安装、v3 闭环（Worktree / 验证 / 异构审查 / 多组件安全发布 / 教训硬化）、API 与安全扫描。
+- 运行 npm run check，验证命令、schema、能力、七平台安装、文档卫生、v3 闭环（Worktree / 验证 / 异构审查 / 多组件安全发布 / 教训硬化 / 线上烟测）、API 与安全扫描。
 - 运行 npm run demo:v3，确认端到端合成工程闭环通过。
 - 运行 npm run check:history，确认凭证及私有词不会进入发布内容。
 - 检查源码与文档没有旧运行器或历史迁移路径，npm bin 只暴露当前接口。

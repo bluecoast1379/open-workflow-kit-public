@@ -5,16 +5,16 @@
 
 ## 执行快照
 
-| 项                  | 值                                                        |
-| ------------------- | --------------------------------------------------------- |
-| 任务定义            | version / hash                                            |
-| Source fingerprint  | branch / commit / dirty                                   |
-| 目标环境            | test / staging；必须与 CLI 和 team-profile allowlist 一致 |
-| Base URL            | 只写环境变量名，如 `TEST_BASE_URL`                        |
-| 显式 host allowlist | 执行时用 `--allow-host` 传入 hostname                     |
-| fixture / seed      | 版本、构造 / 清理方式                                     |
-| 凭证来源            | 外部 `runtime_root/test-credentials.env` 中的变量名       |
-| 生产防护            | 生产 / 线上 / live 名称默认 BLOCK，runner 无绕过开关      |
+| 项 | 值 |
+| --- | --- |
+| 关联工单 / 契约 | ticket_id / .owk/project.json 检查 ID |
+| Source fingerprint | branch / commit / dirty |
+| 目标环境 | test / staging；独立执行时 `--environment` 须与计划中的 `environment.name` 一致 |
+| Base URL | 只写环境变量名，如 `TEST_BASE_URL`；解析后的 URL hostname 须命中 allowlist |
+| 显式 host allowlist | 独立执行用 `--allow-host` 传入 hostname；`verify` 模式在 `.owk/project.json` 中配置 `binding.allow_hosts` |
+| fixture / seed | 版本、构造 / 清理方式 |
+| 凭证来源 | 外部 `runtime_root/test-credentials.env` 中的变量名 |
+| 生产防护 | 生产 / 线上 / live 名称默认 BLOCK，runner 无绕过开关 |
 
 ## 计划格式
 
@@ -55,6 +55,8 @@
 
 ## 执行与证据
 
+### 1. 独立执行（仅输出 `--output` JSON，不生成验证回执）
+
 ```bash
 node workflow/bin/run-api-tests.cjs \
   --plan <runtime_root>/api-test-plan.json \
@@ -65,10 +67,51 @@ node workflow/bin/run-api-tests.cjs \
   --output <runtime_root>/api-test-result.json
 ```
 
-执行结果要与 任务、输入、环境、fixture 与工具指纹 一起登记进 本地证据账本。runner 结果不回显 response body、JSON 实际值、私有 URL、请求 header 或凭证；失败摘要仍需二次确认脱敏。
+直接运行 `run-api-tests.cjs` 只写入 `--output` 指定的 JSON 结果，**不会**写入 `<v3_root>/receipts/` 验证回执；`--environment` 须与计划中的 `environment.name` 一致，且 `base_url_env` 的 hostname 须命中 `--allow-host`。
+
+### 2. 生成不可变验证回执（`<v3_root>/receipts/`）
+
+需要沉淀可复用的 v3 证据回执时，在目标代码仓库的 `.owk/project.json` 中按 `verify.env_keys` 与 `verify.checks` 结构声明 `kind: "api"` 检查：
+
+- `verify.checks` 中配置 `binding.plan`（**仓内相对路径**，不含凭证）与 `binding.allow_hosts`（允许的 hostname，须与 `base_url_env` 的 hostname 匹配）。
+- 在 `verify.env_keys` 或该检查的 `dependencies.env_keys` 中显式声明计划会读取的全部环境变量名（至少包含 `base_url_env` 如 `TEST_BASE_URL`，以及用例引用的其他 `${UPPER_CASE_VAR}` 输入如 `TEST_API_TOKEN`、`REQUEST_ID`）；`owk.cjs verify` 仅对声明键（含默认 `NODE_ENV`）的值计算去噪环境指纹（回执不落盘明文）。未在 `verify.env_keys` 或该检查的 `dependencies.env_keys` 中声明的环境变量不会影响环境指纹，仅修改目标 URL/端口或这类未声明环境变量时指纹不会变化，可能直接复用先前仍有效的 `PASS` 回执而不重新请求目标接口。
+
+```json
+{
+  "schema_version": "3.0",
+  "project": "sample-service",
+  "verify": {
+    "env_keys": ["NODE_ENV", "TEST_BASE_URL", "TEST_API_TOKEN", "REQUEST_ID"],
+    "checks": [
+      {
+        "id": "api-smoke",
+        "kind": "api",
+        "suite": "development",
+        "binding": {
+          "plan": ".owk/verify/api-test-plan.json",
+          "allow_hosts": ["test-api.example.test"]
+        }
+      }
+    ]
+  }
+}
+```
+
+运行前在当前 Shell 显式 `export` 所需环境变量（非敏感字面值建议用单引号包裹，避免 Shell 展开 `$` 等字符；令牌类凭证请用 `read -rs` 交互输入，不进 Shell 历史，不要直接 `source` 原始 dotenv 文件，也禁止把凭证写入仓库或计划文件），再通过 `owk.cjs verify` 执行并写入外部证据回执（`<v3_root>/receipts/`，绑定输入快照、环境与运行器指纹）。当需要强制重新执行并产出新回执时（例如切换目标 URL/端口或远端测试环境状态变化），务必传 `--force`；否则若源码、计划与已声明环境变量指纹均未变化，系统会复用先前仍新鲜的 `PASS` 回执而不触发新运行：
+
+```bash
+export TEST_BASE_URL='https://test-api.example.test'
+# 交互输入，不进 Shell 历史
+IFS= read -rs TEST_API_TOKEN
+export TEST_API_TOKEN
+export REQUEST_ID='req-api-smoke-001'
+node workflow/bin/owk.cjs verify --root <项目> --check api-smoke --force
+```
+
+runner 结果不回显 response body、JSON 实际值、私有 URL、请求 header 或凭证；失败摘要仍需二次确认脱敏。
 
 ## 执行记录（执行器回填）
 
-| 用例    | AC ID  | 状态                                    | attempts | 断言摘要 | 本地证据账本 ref | 备注 |
-| ------- | ------ | --------------------------------------- | -------- | -------- | ---------------- | ---- |
-| API-001 | AC-001 | PASS / FAIL / BLOCKED / NOT_RUN / STALE | 1        | 脱敏摘要 | 待填写           |      |
+| 用例    | AC ID  | 状态                                    | attempts | 断言摘要 | 证据回执 run_id / ref | 备注 |
+| ------- | ------ | --------------------------------------- | -------- | -------- | --------------------- | ---- |
+| API-001 | AC-001 | PASS / FAIL / BLOCKED / NOT_RUN / STALE | 1        | 脱敏摘要 | 待填写                |      |

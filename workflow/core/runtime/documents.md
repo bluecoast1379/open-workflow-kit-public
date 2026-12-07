@@ -10,7 +10,7 @@
 { "schema_version": "1.0", "root": "../workflow-docs" }
 ```
 
-这里 `root` 相对配置文件所在目录。文档目录须已初始化为独立 Git 仓库，且位于代码项目外。`storage` 返回的 `config_file`（外部 `project-config.json`）可通过 `document_store` 对象覆盖 `root` / `repository` / `version`；项目覆盖的 `root` 相对代码项目。显式 `false` 或未配置外部文档库时，平滑回退到代码仓库内 `docs/`（`mode: "repo_local"`），不阻塞日常使用。
+这里 `root` 相对配置文件所在目录。文档目录须已初始化为独立 Git 仓库，且位于代码项目外。`storage` 返回的 `config_file`（外部 `project-config.json`）可通过 `document_store` 对象覆盖 `root` / `repository` / `version`；项目覆盖的 `root` 相对代码项目。显式 `false` 或未配置外部文档库时，平滑回退到代码仓库内 `docs/`（`enabled: false`），不阻塞日常使用。
 
 外部文档目录命名为 `<repository>-v<version>/`。仓库名默认取代码目录名，版本优先用显式配置，否则自动识别 `package.json`、`pyproject.toml` 或 `Cargo.toml`。无法识别版本且强制使用外部文档库时报错，不猜测日期或版本号。
 

@@ -17,7 +17,7 @@
 ## 设计原则（v3.x）
 
 - **控制面与执行面解耦（Orchestrator-Agnostic）**：外部编排器或人工负责工单拆解、优先级与跨 Agent 交接；`open-workflow-kit` 负责确定性执行契约、不可变证据回执、异构对抗审查门禁、三层安全发布与教训硬化。
-- **配置与证据分层**：业务仓库按需提交版本化的 `.owk/project.json`（零密钥，同时支持 Zero-Config Fallback）；不可变证据回执、审查结论、Worktree 注册表与缺陷池保存在外部 `.workflow-state/<repo>/v3/`，绝不污染业务仓库。
+- **配置与证据分层**：业务仓库按需提交版本化的 `.owk/project.json`（零密钥，同时支持 Zero-Config Fallback）；不可变证据回执、审查结论、Worktree 注册表与缺陷池保存在外部状态目录（默认 `~/.local/state/open-workflow-kit/<repo>-<hash>/v3/`，可用 `OWK_STATE_HOME` 或 `workflow/runtime-store.json` 覆盖），绝不污染业务仓库。
 - **去噪跨 Agent 复用**：Git 仓库基于 `.gitignore` 过滤快照，环境指纹仅绑定显式声明的 `env_keys` 与运行时版本，实现 Codex / Gemini / Claude 之间无缝复用有效验证证据。
 - **写审分离**：对抗性审查门禁硬校验 `author(agent, model) !== reviewer(agent, model)` 与可证实证据，禁止自审。
 
@@ -57,7 +57,7 @@ node bin/init-workspace.cjs --target ../my-workspace --tools codex,claude --upgr
 node bin/init-workspace.cjs --target ../my-workspace --tools codex,claude --upgrade --yes
 ```
 
-> **从 v2 升级到 v3**：v3.0 为全新架构（`schema_version: "3.0"`），已移除旧版原型导出器与重型 `owk-task` 账本。升级时清理旧安装元数据后全新安装；外部 `.workflow-state/` 中的历史 v2 任务自动保留为只读归档，不与 `v3/` 冲突。详细参数见 [安装指南](INIT.md) 与 [适配配方](docs/tool-install-recipes.md)。
+> **从 v2 升级到 v3**：v3.0 为全新架构（`schema_version: "3.0"`），已移除旧版原型导出器与重型 `owk-task` 账本。升级时清理旧安装元数据后全新安装；外部状态目录中的历史 v2 任务自动保留为只读归档，不与 `v3/` 冲突。详细参数见 [安装指南](INIT.md) 与 [适配配方](docs/tool-install-recipes.md)。
 
 ## 统一 CLI（`workflow/bin/owk.cjs`）
 
@@ -69,7 +69,7 @@ node workflow/bin/owk.cjs init-project --root /path/to/repo
 # 2. 托管 Worktree 隔离与候选树验证
 node workflow/bin/owk.cjs worktree create --root /path/to/repo --branch dev-2026-12-02 --base prod
 node workflow/bin/owk.cjs worktree verify-candidate --root /path/to/repo --branch dev-2026-12-02 --target prod
-node workflow/bin/owk.cjs worktree prune --root /path/to/repo --merged-only
+node workflow/bin/owk.cjs worktree prune --root /path/to/repo --merged-only --clean-only
 
 # 3. 实测验证（支持 Zero-Config --cmd 与宿主浏览器 begin/record）
 node workflow/bin/owk.cjs verify --root /path/to/repo --suite development

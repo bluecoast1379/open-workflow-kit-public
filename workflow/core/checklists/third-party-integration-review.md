@@ -1,6 +1,6 @@
 # Checklist: third-party-integration-review（第三方集成审查）
 
-适用：第三方接口调用、异步回调、消息消费、数据变更扇出通知。本清单是 `protocol-state-machine-checker` 与 `contract-tracer` 的逐项执行版。
+适用：第三方接口调用、异步回调、消息消费、数据变更扇出通知。本清单是 `protocol-state-machine-checker` 与 `api-compatibility-reviewer` 的逐项执行版。
 
 ## A. 事实源与对账
 

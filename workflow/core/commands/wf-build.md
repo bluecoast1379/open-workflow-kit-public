@@ -10,7 +10,7 @@
 
 | 当前条件                                                | 读取                                                            | 工具或动作                                                                |
 | ------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| 首次修改代码仓库前（workflow-docs 除外）                | [runtime/branches.md](../runtime/branches.md)                   | 检查分支、基线与授权，从 `prod` 创建 `dev-*` / `bugfix-*` 分支。          |
+| 首次修改代码仓库前（已配置的外部文档仓库解析路径除外）  | [runtime/branches.md](../runtime/branches.md)                   | 检查分支、基线与授权，从 `prod` 创建 `dev-*` / `bugfix-*` 分支。          |
 | 并行任务或避免污染主工作区                              | [runtime/worktrees.md](../runtime/worktrees.md)                 | `owk.cjs worktree create --root <项目> --branch <分支>` 创建隔离副本。    |
 | 配置、修改或审查测试/构建/CI/发布门禁，或发现旧文档依赖 | [runtime/acceptance.md](../runtime/acceptance.md)               | 以代码仓库内测试与配置为准，验证脱离过程文档仍可独立运行。                |
 | 实现已确认的 Agent 能力且需要团队接入约定               | [guides/agent-applications.md](../guides/agent-applications.md) | 优先项目决策；仅按需读 implementation，不重复全量选型。                   |
