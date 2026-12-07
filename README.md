@@ -1,5 +1,17 @@
 # Open Workflow Kit (v3.2)
 
+[![Check](https://github.com/bluecoast1379/open-workflow-kit-public/actions/workflows/check.yml/badge.svg?branch=prod)](https://github.com/bluecoast1379/open-workflow-kit-public/actions/workflows/check.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
+> **English summary**
+>
+> Open Workflow Kit is a deterministic, tool-agnostic foundation for multi-agent software delivery. It has zero runtime third-party dependencies (Node.js >= 18), makes **no model calls**, and generates official project-level adapters for Codex, Claude Code, Cursor, GitHub Copilot, CodeBuddy, Kiro and Trae.
+>
+> - Six intent-based entry commands: plan, design, build, test/review, deploy, maintain.
+> - One CLI (`workflow/bin/owk.cjs`) for managed git worktrees, verification evidence receipts, heterogeneous review gates (author ≠ reviewer), secret scanning, multi-step releases, smoke checks and lesson hardening.
+> - Quick start: `git clone https://github.com/bluecoast1379/open-workflow-kit-public.git && cd open-workflow-kit-public && mkdir -p ../my-workspace && node bin/init-workspace.cjs --target ../my-workspace --tools codex,claude --yes`
+> - Documentation is currently in Chinese. Licensed under Apache-2.0; see [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
+
 面向多 Agent 的确定性软件工程闭环底座。零运行时第三方依赖（Node.js >= 18），**纯协议、零模型调用**，支持 Codex、Claude Code、Cursor、GitHub Copilot、CodeBuddy、Kiro 和 Trae 七个官方项目级适配。
 
 ## 设计原则（v3.x）
@@ -24,7 +36,17 @@ Codex 使用 `$wf-00plan` … `$wf-05maintain`（Skill 选择器或显式调用�
 
 ## 安装与升级
 
+从源码安装（需要 Node.js >= 18 与 Git）：
+
 ```bash
+git clone https://github.com/bluecoast1379/open-workflow-kit-public.git
+cd open-workflow-kit-public
+```
+
+然后初始化目标工作区（目标目录须已存在）：
+
+```bash
+mkdir -p ../my-workspace
 node bin/init-workspace.cjs --target ../my-workspace --tools codex,claude --yes
 ```
 
@@ -85,3 +107,11 @@ npm run build:release
 ```
 
 7 个平台的自动生成一致性与真实客户端人工认证保持分离，详见 [支持矩阵](workflow/adapters/support-matrix.yaml) 与 [发布检查单](docs/release-checklist.md)。
+
+## 贡献
+
+欢迎提交 issue 和 PR，流程与隐私规则见 [贡献说明](CONTRIBUTING.md)，并请遵守 [行为准则](CODE_OF_CONDUCT.md)。安全问题请按 [安全策略](SECURITY.md) 私密报告，不要发公开 issue。
+
+## 许可证
+
+[Apache License 2.0](LICENSE)。版权声明见 [NOTICE](NOTICE)。

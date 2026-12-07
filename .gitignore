@@ -15,3 +15,13 @@ dist/
 /workflow/INITIALIZATION_QUESTIONS.md
 /workflow/local/
 /workflow/.open-workflow-kit-*
+
+# Local environment and tool caches (root only, so ignored files can never be packed from bin/, docs/, examples/ etc.)
+/.env
+/.env.*
+!/.env.example
+/.idea/
+/.vscode/
+/coverage/
+/.npm-cache/
+/.workflow-state/

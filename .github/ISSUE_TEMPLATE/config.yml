@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability / 报告安全漏洞
+    url: https://github.com/bluecoast1379/open-workflow-kit-public/security/advisories/new
+    about: Please report vulnerabilities privately, not in public issues. / 请私密报告，不要发公开 issue。

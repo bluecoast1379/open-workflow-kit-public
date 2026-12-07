@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: 报告 starter kit 中可复现的问题
+about: Report a reproducible problem in Open Workflow Kit / 报告 Open Workflow Kit 中可复现的问题
 title: "[Bug] "
 labels: bug
 assignees: ""

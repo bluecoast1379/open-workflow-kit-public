@@ -1,11 +1,11 @@
-# 私有 Release 安装
+# Release 安装
 
-使用有仓库访问权限的 GitHub 账号登录 `gh auth login`，凭证由 GitHub CLI 管理。安装包不依赖公共 npm 发布。
+仓库公开，无需申请访问权限。下面用 GitHub CLI 下载发布附件，需先运行 `gh auth login` 登录任意 GitHub 账号（凭证由 GitHub CLI 管理）；也可以直接在 Releases 页面手动下载同样的三个附件。安装包不依赖公共 npm 发布。
 
 在单独工具目录下载固定版本（`VERSION` 换成要安装的版本，最新版本见 [Releases](https://github.com/bluecoast1379/open-workflow-kit-public/releases/latest)）：
 
 ```bash
-VERSION=3.0.0
+VERSION=3.2.0
 mkdir -p owk-v3
 cd owk-v3
 gh release download "v$VERSION" --repo bluecoast1379/open-workflow-kit-public --pattern "open-workflow-kit-$VERSION.tgz" --pattern SHA256SUMS --pattern RELEASE_MANIFEST.md
@@ -20,4 +20,4 @@ node node_modules/open-workflow-kit/bin/init-workspace.cjs --target /path/to/wor
 
 同架构更新时增加 `--upgrade`，预览再加 `--dry-run`。不提供历史架构转换，详见 [安装说明](../INIT.md)。
 
-维护者运行 `npm run build:release` 生成 tarball、校验和及提交清单，再发布到私有 GitHub Release。`package.json` 保持 `private: true`，阻止 npm registry 发布。源码安装仍可使用已认证的 Git clone。
+维护者运行 `npm run build:release` 生成 tarball、校验和及提交清单，再发布到 GitHub Release。`package.json` 保持 `private: true`，阻止误发布到 npm registry。也可以直接 `git clone https://github.com/bluecoast1379/open-workflow-kit-public.git` 从源码安装。

@@ -1,3 +1,7 @@
+# Unreleased
+
+- **开源准备**：README 增加英文简介、源码安装、贡献与许可证章节；补充 CONTRIBUTING / CODE_OF_CONDUCT / SECURITY 英文摘要；去掉私有仓库时期措辞；LICENSE 与 NOTICE 版权人改为 bluecoast1379 及贡献者；新增 Dependabot（GitHub Actions）与 issue 模板配置；CI 的 checkout / setup-node 升级到 Node 24 运行时版本（v7），release-smoke 改用 Node 22，checkout 关闭凭证持久化。
+
 # 3.2.0
 
 - **M3 线上定时烟测与监控告警闭环（`bin/owk-smoke.cjs` & `owk.cjs smoke`）**：

@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: 建议一个通用工作流改进
+about: Suggest a general workflow improvement / 建议一个通用工作流改进
 title: "[Feature] "
 labels: enhancement
 assignees: ""
