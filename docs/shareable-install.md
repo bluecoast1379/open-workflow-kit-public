@@ -7,7 +7,7 @@
 ```bash
 (
   set -e
-  VERSION=3.2.0
+  VERSION=3.2.1
   BASE_URL="https://github.com/bluecoast1379/open-workflow-kit-public/releases/download/v$VERSION"
   mkdir -p owk-v3
   cd owk-v3

@@ -247,78 +247,197 @@ test('04 部署后自动安全回收 Worktree：同步/异步收敛生效、保�
   const extWt = path.join(tempDir('owk-unmanaged-'), 'prod-deploy');
   git('worktree', 'add', '--detach', extWt, 'prod');
 
-  // Run deploy (synchronous post_deploy passes -> deployed -> auto cleanup runs!)
-  assert.equal((await release.check(repo, { action: 'deploy' })).passed, true);
-  const dep1 = await release.deploy(repo);
-  assert.equal(dep1.delivery_status, 'deployed');
-  assert.equal(dep1.exit_code, 0);
-  assert.equal(dep1.worktree_cleanup.enabled, true);
-  assert.equal(dep1.worktree_cleanup.status, 'completed');
-  assert.equal(dep1.worktree_cleanup.removed_count, 1);
-  assert.equal(dep1.worktree_cleanup.removed[0].branch, 'dev-merged-clean');
-  assert.equal(fs.existsSync(wtMergedClean.path), false);
-  assert.equal(fs.existsSync(wtMergedDirty.path), true);
-  assert.equal(fs.existsSync(wtFresh.path), true);
-  assert.equal(fs.existsSync(wtUnmerged.path), true);
-  assert.equal(fs.existsSync(extWt), true);
-  assert.equal(dep1.worktree_cleanup.unmanaged_worktrees.length, 1);
-  const keptReasons = new Map(dep1.worktree_cleanup.kept.map(k => [k.branch, k.reason]));
-  assert.equal(keptReasons.get('dev-merged-dirty'), 'dirty_worktree');
-  assert.equal(keptReasons.get('dev-fresh-concurrent'), 'no_unique_commits');
-  assert.equal(keptReasons.get('dev-unmerged'), 'unmerged_into_prod');
-
-  // Now clean up the dirty file and switch to host post_deploy check (async convergence)
-  fs.unlinkSync(path.join(wtMergedDirty.path, 'scratch.tmp'));
-  writeContract({ hostPost: true });
-  git('add', '.owk/project.json');
-  git('commit', '-qm', 'switch to host post_deploy');
-
-  assert.equal((await release.check(repo, { action: 'deploy' })).passed, true);
-  const dep2 = await release.deploy(repo);
-  assert.equal(dep2.exit_code, 3);
-  assert.equal(dep2.passed, false);
-  assert.notEqual(dep2.delivery_status, 'deployed');
-  assert.equal(dep2.worktree_cleanup, null);
-  // Must NOT clean while post_deploy host verification has not passed!
-  assert.equal(fs.existsSync(wtMergedDirty.path), true);
-
-  // Record passing host post_deploy check -> reconciles to deployed & triggers auto cleanup!
+  // 6. Dirty orphan _candidate-* worktree -> must be kept and reported in receipt worktree_cleanup.kept_candidates
+  //    (with OWK_CANDIDATE_MIN_AGE_MS=0 so it is evaluated as dirty_worktree rather than recent)
+  const prevMinAge = process.env.OWK_CANDIDATE_MIN_AGE_MS;
+  process.env.OWK_CANDIDATE_MIN_AGE_MS = '0';
   const p = storage.resolve(repo);
-  const begun = await verify.begin(repo, 'post-ui');
-  fs.writeFileSync(path.join(p.v3Root, 'logs/post-ok.png'), 'png');
-  const rec = await verify.record(repo, begun.run_id, {
-    status: 'pass',
-    summary: 'Prod verified',
-    tool: 'chrome-devtools-mcp',
-    assertions: [{ id: 'ok', passed: true }],
-    artifacts: ['runtime:logs/post-ok.png']
-  });
-  assert.equal(rec.exit_code, 0);
-  assert.equal(rec.release_reconciled.delivery_status, 'deployed');
-  assert.equal(rec.release_reconciled.worktree_cleanup.status, 'completed');
-  assert.equal(rec.release_reconciled.worktree_cleanup.removed_count, 1);
-  assert.equal(rec.release_reconciled.worktree_cleanup.removed[0].branch, 'dev-merged-dirty');
-  assert.equal(fs.existsSync(wtMergedDirty.path), false);
+  const dirtyOrphanCand = path.join(p.worktreesRoot, '_candidate-deploy-dirty');
+  git('worktree', 'add', '--detach', dirtyOrphanCand, 'prod');
+  fs.writeFileSync(path.join(dirtyOrphanCand, 'orphan-wip.txt'), 'keep-orphan-wip\n');
 
-  // Opt-out via release.auto_prune_worktrees = false
-  writeContract({ autoPrune: false });
-  git('add', '.owk/project.json');
-  git('commit', '-qm', 'disable auto_prune_worktrees');
-  const wtOptOut = await worktree.create(repo, { branch: 'dev-opt-out', base: 'prod' });
-  fs.writeFileSync(path.join(wtOptOut.path, 'opt.txt'), 'opt\n');
-  assert.equal(spawnSync('git', ['-C', wtOptOut.path, 'add', 'opt.txt']).status, 0);
-  assert.equal(spawnSync('git', ['-C', wtOptOut.path, 'commit', '-qm', 'opt']).status, 0);
-  git('merge', '--no-ff', '-m', 'merge opt-out', 'dev-opt-out');
+  try {
+    // Run deploy (synchronous post_deploy passes -> deployed -> auto cleanup runs!)
+    assert.equal((await release.check(repo, { action: 'deploy' })).passed, true);
+    const dep1 = await release.deploy(repo);
+    assert.equal(dep1.delivery_status, 'deployed');
+    assert.equal(dep1.exit_code, 0);
+    assert.equal(dep1.worktree_cleanup.enabled, true);
+    assert.equal(dep1.worktree_cleanup.status, 'completed');
+    assert.equal(dep1.worktree_cleanup.removed_count, 1);
+    assert.equal(dep1.worktree_cleanup.removed[0].branch, 'dev-merged-clean');
+    assert.equal(fs.existsSync(wtMergedClean.path), false);
+    assert.equal(fs.existsSync(wtMergedDirty.path), true);
+    assert.equal(fs.existsSync(wtFresh.path), true);
+    assert.equal(fs.existsSync(wtUnmerged.path), true);
+    assert.equal(fs.existsSync(extWt), true);
+    assert.equal(fs.readFileSync(path.join(dirtyOrphanCand, 'orphan-wip.txt'), 'utf8'), 'keep-orphan-wip\n');
+    assert.equal(dep1.worktree_cleanup.unmanaged_worktrees.length, 1);
+    assert.deepEqual(dep1.worktree_cleanup.kept_candidates, [{ path: dirtyOrphanCand, reason: 'dirty_worktree' }]);
+    assert.equal(dep1.worktree_cleanup.candidate_scan_error, null);
+    assert.equal(dep1.worktree_cleanup.git_prune_skipped, false);
+    assert.equal(dep1.worktree_cleanup.git_prune_error, null);
+    assert.deepEqual(dep1.receipt.worktree_cleanup.kept_candidates, [{ path: dirtyOrphanCand, reason: 'dirty_worktree' }]);
+    const keptReasons = new Map(dep1.worktree_cleanup.kept.map(k => [k.branch, k.reason]));
+    assert.equal(keptReasons.get('dev-merged-dirty'), 'dirty_worktree');
+    assert.equal(keptReasons.get('dev-fresh-concurrent'), 'no_unique_commits');
+    assert.equal(keptReasons.get('dev-unmerged'), 'unmerged_into_prod');
 
-  assert.equal((await release.check(repo, { action: 'deploy' })).passed, true);
-  const dep3 = await release.deploy(repo);
-  assert.equal(dep3.delivery_status, 'deployed');
-  assert.equal(dep3.worktree_cleanup.enabled, false);
-  assert.equal(dep3.worktree_cleanup.status, 'skipped');
-  assert.equal(dep3.worktree_cleanup.reason, 'disabled_by_contract');
-  assert.equal(fs.existsSync(wtOptOut.path), true);
+    // Now clean up the dirty file and switch to host post_deploy check (async convergence)
+    fs.unlinkSync(path.join(wtMergedDirty.path, 'scratch.tmp'));
+    writeContract({ hostPost: true });
+    git('add', '.owk/project.json');
+    git('commit', '-qm', 'switch to host post_deploy');
 
-  git('worktree', 'remove', '--force', extWt);
+    assert.equal((await release.check(repo, { action: 'deploy' })).passed, true);
+    const dep2 = await release.deploy(repo);
+    assert.equal(dep2.exit_code, 3);
+    assert.equal(dep2.passed, false);
+    assert.notEqual(dep2.delivery_status, 'deployed');
+    assert.equal(dep2.worktree_cleanup, null);
+    // Must NOT clean while post_deploy host verification has not passed!
+    assert.equal(fs.existsSync(wtMergedDirty.path), true);
+
+    // Record passing host post_deploy check -> reconciles to deployed & triggers auto cleanup!
+    const begun = await verify.begin(repo, 'post-ui');
+    fs.writeFileSync(path.join(p.v3Root, 'logs/post-ok.png'), 'png');
+    const rec = await verify.record(repo, begun.run_id, {
+      status: 'pass',
+      summary: 'Prod verified',
+      tool: 'chrome-devtools-mcp',
+      assertions: [{ id: 'ok', passed: true }],
+      artifacts: ['runtime:logs/post-ok.png']
+    });
+    assert.equal(rec.exit_code, 0);
+    assert.equal(rec.release_reconciled.delivery_status, 'deployed');
+    assert.equal(rec.release_reconciled.worktree_cleanup.status, 'completed');
+    assert.equal(rec.release_reconciled.worktree_cleanup.removed_count, 1);
+    assert.equal(rec.release_reconciled.worktree_cleanup.removed[0].branch, 'dev-merged-dirty');
+    assert.deepEqual(rec.release_reconciled.worktree_cleanup.kept_candidates, [{ path: dirtyOrphanCand, reason: 'dirty_worktree' }]);
+    assert.equal(rec.release_reconciled.worktree_cleanup.candidate_scan_error, null);
+    assert.equal(rec.release_reconciled.worktree_cleanup.git_prune_skipped, false);
+    assert.equal(fs.existsSync(wtMergedDirty.path), false);
+
+    // Verify worktreesRoot readdir failure during post-deploy cleanup surfaces candidate_scan_error & git_prune_skipped=true
+    writeContract();
+    git('add', '.owk/project.json');
+    git('commit', '-qm', 'switch back to command post_deploy for scan error test');
+    assert.equal((await release.check(repo, { action: 'deploy' })).passed, true);
+    const origReaddirSync = fs.readdirSync;
+    let depScanErr;
+    try {
+      fs.readdirSync = (target, ...rest) => {
+        if (path.resolve(String(target)) === path.resolve(p.worktreesRoot)) {
+          const err = new Error(`EACCES: permission denied, scandir '${target}'`);
+          err.code = 'EACCES';
+          throw err;
+        }
+        return origReaddirSync.call(fs, target, ...rest);
+      };
+      depScanErr = await release.deploy(repo);
+    } finally {
+      fs.readdirSync = origReaddirSync;
+    }
+    assert.equal(depScanErr.delivery_status, 'deployed');
+    assert.equal(depScanErr.worktree_cleanup.status, 'completed');
+    assert.equal(typeof depScanErr.worktree_cleanup.candidate_scan_error, 'string');
+    assert.match(depScanErr.worktree_cleanup.candidate_scan_error, /EACCES/);
+    assert.equal(depScanErr.worktree_cleanup.git_prune_skipped, true);
+    assert.equal(depScanErr.worktree_cleanup.git_prune_error, null);
+    assert.match(depScanErr.worktree_cleanup.notice || '', /候选目录根目录扫描失败/);
+
+    // Verify partial-success receipts via reconcilePostVerify:
+    // (a) repo-wide git worktree prune returns 128 -> status 'error' (NOT 'completed') + git_prune_error propagated
+    // (b) empty orphan removed + git prune ran, then worktrees.json write fails with ENOSPC ->
+    //     status 'error', truthful removed_count=1 & git_prune_skipped=false, explicit partial-cleanup message
+    writeContract({ hostPost: true });
+    git('add', '.owk/project.json');
+    git('commit', '-qm', 'host post_deploy for partial-success cleanup tests');
+    assert.equal((await release.check(repo, { action: 'deploy' })).passed, true);
+    const depPartialA = await release.deploy(repo, { force: true });
+    assert.notEqual(depPartialA.delivery_status, 'deployed');
+    assert.equal(depPartialA.worktree_cleanup, null);
+    const recGitPruneErr = release.reconcilePostVerify(
+      p,
+      'post_deploy',
+      { passed: true, exit_code: 0, checks: [{ check_id: 'post-ui', status: 'pass', run_id: 'vr-partial-a' }] },
+      {
+        execRoot: repo,
+        runGit: (cwd, args) => {
+          if (args[0] === 'worktree' && args[1] === 'prune') {
+            return { status: 128, stdout: '', stderr: 'fatal: simulated deploy git prune failure' };
+          }
+          return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+        }
+      }
+    );
+    assert.equal(recGitPruneErr.delivery_status, 'deployed');
+    assert.equal(recGitPruneErr.worktree_cleanup.status, 'error');
+    assert.equal(recGitPruneErr.worktree_cleanup.git_prune_skipped, false);
+    assert.match(recGitPruneErr.worktree_cleanup.git_prune_error || '', /simulated deploy git prune failure/);
+    assert.match(recGitPruneErr.worktree_cleanup.notice || '', /git_prune_error/);
+
+    // (b) ENOSPC on worktrees.json write-back after deleting an empty orphan candidate
+    const depPartialB = await release.deploy(repo, { force: true });
+    assert.notEqual(depPartialB.delivery_status, 'deployed');
+    assert.equal(depPartialB.worktree_cleanup, null);
+    const emptyOrphanForEnospc = path.join(p.worktreesRoot, '_candidate-deploy-empty-enospc');
+    fs.mkdirSync(emptyOrphanForEnospc, { recursive: true });
+    const regFile = path.join(p.v3Root, 'worktrees.json');
+    const origRenameSync = fs.renameSync;
+    let recWriteErr;
+    try {
+      fs.renameSync = (from, to) => {
+        if (path.resolve(String(to)) === path.resolve(regFile)) {
+          const err = new Error('ENOSPC: no space left on device');
+          err.code = 'ENOSPC';
+          throw err;
+        }
+        return origRenameSync.call(fs, from, to);
+      };
+      recWriteErr = release.reconcilePostVerify(
+        p,
+        'post_deploy',
+        { passed: true, exit_code: 0, checks: [{ check_id: 'post-ui', status: 'pass', run_id: 'vr-partial-b' }] },
+        { execRoot: repo }
+      );
+    } finally {
+      fs.renameSync = origRenameSync;
+    }
+    assert.equal(recWriteErr.delivery_status, 'deployed');
+    assert.equal(recWriteErr.worktree_cleanup.status, 'error');
+    assert.match(recWriteErr.worktree_cleanup.error || '', /部分目录可能已被清理，请核对 git worktree list 与外部状态目录/);
+    assert.equal(recWriteErr.worktree_cleanup.removed_count, 1, 'partial receipt must report actual removed_count=1');
+    assert.equal(recWriteErr.worktree_cleanup.git_prune_skipped, false, 'partial receipt must report actual git_prune_skipped=false');
+    assert.equal(recWriteErr.worktree_cleanup.git_prune_error, null);
+    assert.equal(fs.existsSync(emptyOrphanForEnospc), false);
+
+    // Opt-out via release.auto_prune_worktrees = false
+    writeContract({ autoPrune: false });
+    git('add', '.owk/project.json');
+    git('commit', '-qm', 'disable auto_prune_worktrees');
+    const wtOptOut = await worktree.create(repo, { branch: 'dev-opt-out', base: 'prod' });
+    fs.writeFileSync(path.join(wtOptOut.path, 'opt.txt'), 'opt\n');
+    assert.equal(spawnSync('git', ['-C', wtOptOut.path, 'add', 'opt.txt']).status, 0);
+    assert.equal(spawnSync('git', ['-C', wtOptOut.path, 'commit', '-qm', 'opt']).status, 0);
+    git('merge', '--no-ff', '-m', 'merge opt-out', 'dev-opt-out');
+
+    assert.equal((await release.check(repo, { action: 'deploy' })).passed, true);
+    const dep3 = await release.deploy(repo);
+    assert.equal(dep3.delivery_status, 'deployed');
+    assert.equal(dep3.worktree_cleanup.enabled, false);
+    assert.equal(dep3.worktree_cleanup.status, 'skipped');
+    assert.equal(dep3.worktree_cleanup.reason, 'disabled_by_contract');
+    assert.equal(dep3.worktree_cleanup.candidate_scan_error, null);
+    assert.equal(dep3.worktree_cleanup.git_prune_skipped, false);
+    assert.equal(dep3.worktree_cleanup.git_prune_error, null);
+    assert.equal(fs.existsSync(wtOptOut.path), true);
+  } finally {
+    if (prevMinAge === undefined) delete process.env.OWK_CANDIDATE_MIN_AGE_MS;
+    else process.env.OWK_CANDIDATE_MIN_AGE_MS = prevMinAge;
+    if (fs.existsSync(dirtyOrphanCand)) git('worktree', 'remove', '--force', dirtyOrphanCand);
+    git('worktree', 'remove', '--force', extWt);
+  }
 });
 
 test('精确白名单豁免与内容变更失效', () => {

@@ -122,7 +122,32 @@ test('干净切割：v2 旧安装记录在任何写入前被拒绝，不破坏�
   const result = install(root, ['--upgrade']);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /schema_version 3\.0/);
+  assert.match(result.stderr, /外部状态目录中的历史 v2 任务/);
+  assert.doesNotMatch(result.stderr, /\.workflow-state/);
   assert.deepEqual(io.manifest(root), before);
+});
+
+test('SKIP_DIRS 排除 open-workflow-kit-public 与 open-workflow-kit，避免误索引 kit 自身', () => {
+  const { loadData } = require('../bin/data-codec.cjs');
+  const root = temp();
+  fs.mkdirSync(path.join(root, 'web-app'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'web-app/package.json'), JSON.stringify({ name: 'web-app', dependencies: { react: '19.0.0' } }));
+  fs.mkdirSync(path.join(root, 'open-workflow-kit-public/docs'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'open-workflow-kit-public/package.json'), JSON.stringify({ name: 'open-workflow-kit' }));
+  fs.writeFileSync(path.join(root, 'open-workflow-kit-public/README.md'), '# Kit\n');
+  fs.writeFileSync(path.join(root, 'open-workflow-kit-public/docs/architecture.md'), '# Kit Arch\n');
+  fs.mkdirSync(path.join(root, 'open-workflow-kit/docs'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'open-workflow-kit/package.json'), JSON.stringify({ name: 'open-workflow-kit' }));
+  fs.writeFileSync(path.join(root, 'open-workflow-kit/README.md'), '# Kit\n');
+
+  success(install(root));
+  const profile = loadData(path.join(root, 'workflow/team-profile.yaml'));
+  const repoPaths = (profile.repositories || []).map(r => r.path);
+  assert.equal(repoPaths.includes('web-app'), true);
+  assert.equal(repoPaths.includes('open-workflow-kit-public'), false);
+  assert.equal(repoPaths.includes('open-workflow-kit'), false);
+  const allIndexed = Object.values(profile.source_index || {}).flatMap(v => (v && v.paths) || []);
+  assert.equal(allIndexed.some(p => p.includes('open-workflow-kit-public') || p.includes('open-workflow-kit')), false);
 });
 
 test('同架构三方合并保留 AGENTS、Skill 与配置的用户补充', () => {

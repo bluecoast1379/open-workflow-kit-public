@@ -16,7 +16,7 @@
 ## 跨 Agent 证据复用与宿主回传
 
 - **Git 过滤快照**：Git 仓库基于 `git ls-files --cached --others --exclude-standard` 计算输入指纹，不扫描 `.gitignore` 忽略的缓存和产物目录。
-- **去噪环境指纹**：仅对运行时、执行器与 `.owk/project.json` 中显式声明的 `verify.env_keys` 计算环境指纹，不同终端或不同 Agent（Codex / Gemini / Claude）之间可直接复用有效通过证据。
+- **去噪环境指纹**：仅对运行时、执行器与 `.owk/project.json` 中显式声明的 `verify.env_keys`、检查级 `dependencies.env_keys`（含默认 `NODE_ENV` 及检查 `binding.env` 键）计算环境指纹；不同终端或不同 Agent（Codex / Gemini / Claude）之间，仅当存在指纹匹配、仍在有效期内、日志与产物摘要校验通过的 `PASS` 回执且未传 `--force` 时才复用，否则（含先前仅有 `FAIL`、`PASS` 已过期或引用日志/产物校验未通过）会重新执行。
 - **宿主浏览器/人工实测**（如 Chrome DevTools MCP）：先 `begin` 锁定当前输入（`status` 立即可见 `waiting_host`），执行实测后再 `record` 提交真实断言与截图/日志引用（支持仓内相对路径、`runtime:` 与外部 `docs:`）：
   ```bash
   node workflow/bin/owk.cjs verify begin --root <项目> --check browser-e2e

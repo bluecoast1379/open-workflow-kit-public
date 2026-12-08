@@ -57,7 +57,7 @@ const manifest = [
   `- size: ${packed.size}`, `- unpacked_size: ${packed.unpackedSize}`, `- sha256: ${sha256}`,
   `- source_commit: ${sourceCommit}`, `- source_tree: ${sourceTree}`,
   '- release_secret_scan: passed (source, full history, final tarball)', '- source_dirty: false', '- source_checks: passed', '- install_smoke: passed',
-  '- generated_runtime_demo: verify → heterogeneous review → multi-step release → harden scan', `- generated_at: ${new Date().toISOString()}`,
+  '- generated_runtime_demo: passed (init-project → worktree create from prod → verify fail/fix/reuse → heterogeneous review → multi-step release + post_deploy → harden red/green/close → smoke run → worktree prune)', `- generated_at: ${new Date().toISOString()}`,
   '', '## 文件', '', ...packed.files.map(file => `- ${file.path} (${file.size} bytes)`), ''
 ].join('\n');
 fs.writeFileSync(path.join(dist, 'RELEASE_MANIFEST.md'), manifest);

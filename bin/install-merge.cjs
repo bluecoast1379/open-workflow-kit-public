@@ -40,7 +40,7 @@ function registry(target){
   if(!fs.existsSync(file))return {};
   const stat=fs.statSync(file,{bigint:true}),key=`${stat.mtimeNs}:${stat.size}`;
   const cached=registryCache.get(file);if(cached?.key===key)return cached.value;
-  const value=io.readJson(file);if(value.schema_version!=='3.0')throw new Error('安装记录不支持此版本（需要 schema_version 3.0）；请清理旧工作流安装元数据后重新安装 v3，不提供历史架构迁移（外部 .workflow-state 历史任务保持只读归档）');registryCache.set(file,{key,value});return value;
+  const value=io.readJson(file);if(value.schema_version!=='3.0')throw new Error('安装记录不支持此版本（需要 schema_version 3.0）；请清理旧工作流安装元数据后重新安装 v3，不提供历史架构迁移（外部状态目录中的历史 v2 任务保持只读归档）');registryCache.set(file,{key,value});return value;
 }
 function baseline(target,rel,current) {
   const installed=registry(target),record=installed.files?.[rel];
