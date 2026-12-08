@@ -44,14 +44,45 @@ function normalizeGitPathText(value) {
     .replace(/(^|[\s\0])([A-Za-z]):\//g, (_, prefix, drive) => `${prefix}${drive.toLowerCase()}:/`);
 }
 
+function resolveRealTargetPath(targetPath) {
+  const realpath = typeof fs.realpathSync.native === 'function'
+    ? fs.realpathSync.native
+    : fs.realpathSync;
+  const resolvedInput = path.resolve(targetPath);
+  const tail = [];
+  let current = resolvedInput;
+  while (true) {
+    try {
+      const realAncestor = realpath(current)
+        .replace(/^\\\\\?\\UNC\\/i, '\\\\')
+        .replace(/^\\\\\?\\(?=[A-Za-z]:[\\/])/, '');
+      return tail.length > 0 ? path.join(realAncestor, ...tail) : realAncestor;
+    } catch (error) {
+      if (!error || (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')) {
+        return resolvedInput;
+      }
+      const parent = path.dirname(current);
+      if (parent === current) return resolvedInput;
+      tail.unshift(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
 function gitPorcelainHasPath(output, targetPath) {
+  const raw = String(targetPath || '');
+  if (!raw.trim()) return false;
   const hay = normalizeGitPathText(output);
-  const needle = normalizeGitPathText(targetPath);
-  const ok = process.platform === 'win32'
-    ? hay.toLowerCase().includes(needle.toLowerCase())
-    : hay.includes(needle);
-  if (!ok) console.error('TMP-DIAG gitPorcelainHasPath miss: needle=' + JSON.stringify(String(targetPath)) + ' porcelain=' + JSON.stringify(String(output).slice(0, 1500)));
-  return ok;
+  const candidates = [normalizeGitPathText(raw)];
+  if (path.isAbsolute(raw)) {
+    const resolved = normalizeGitPathText(resolveRealTargetPath(raw));
+    if (resolved && !candidates.includes(resolved)) candidates.push(resolved);
+  }
+  if (process.platform === 'win32') {
+    const hayLower = hay.toLowerCase();
+    return candidates.some(needle => needle && hayLower.includes(needle.toLowerCase()));
+  }
+  return candidates.some(needle => needle && hay.includes(needle));
 }
 
 test('Bug #6 回归：glob matches 正确支持 ** 与尾斜杠', () => {
@@ -925,6 +956,56 @@ test('第 4 轮安全加固：prunable 在盘保护、嵌套扫描上限 scan_in
     true,
     'gitPorcelainHasPath must normalize backslashes and Windows drive letter casing'
   );
+
+  // Realpath expansion (including missing child under existing ancestor) & negative checks
+  const rawPorcelainTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'owk-porcelain-'));
+  try {
+    const rawSub = path.join(rawPorcelainTmp, 'sub');
+    const otherSub = path.join(rawPorcelainTmp, 'other', 'sub');
+    fs.mkdirSync(rawSub);
+    fs.mkdirSync(otherSub, { recursive: true });
+    const aliasSub = path.join(rawPorcelainTmp, 'sub-alias');
+    fs.symlinkSync(rawSub, aliasSub, process.platform === 'win32' ? 'junction' : 'dir');
+    const realSub = fs.realpathSync.native(rawSub);
+    const rawMissing = path.join(rawSub, 'missing-dir', 'leaf');
+    const aliasMissing = path.join(aliasSub, 'missing-dir', 'leaf');
+    const realMissing = path.join(realSub, 'missing-dir', 'leaf');
+    const porcelainSub = `worktree ${realSub}\0HEAD abc\0\0`;
+    const porcelainMissing = `worktree ${realMissing}\0HEAD abc\0\0`;
+
+    assert.equal(
+      gitPorcelainHasPath(porcelainSub, rawSub),
+      true,
+      'gitPorcelainHasPath must match original path against realpath porcelain entry'
+    );
+    assert.equal(
+      gitPorcelainHasPath(porcelainSub, aliasSub),
+      true,
+      'gitPorcelainHasPath must expand symlink/junction path against realpath porcelain entry'
+    );
+    assert.equal(
+      gitPorcelainHasPath(porcelainMissing, rawMissing),
+      true,
+      'gitPorcelainHasPath must resolve nearest existing ancestor for missing subpaths'
+    );
+    assert.equal(
+      gitPorcelainHasPath(porcelainMissing, aliasMissing),
+      true,
+      'gitPorcelainHasPath must resolve ancestor symlink/junction for missing subpaths'
+    );
+    assert.equal(
+      gitPorcelainHasPath(porcelainSub, otherSub),
+      false,
+      'gitPorcelainHasPath must return false for a different directory even with the same basename'
+    );
+    assert.equal(
+      gitPorcelainHasPath(porcelainSub, ''),
+      false,
+      'gitPorcelainHasPath must return false for an empty target path'
+    );
+  } finally {
+    fs.rmSync(rawPorcelainTmp, { recursive: true, force: true });
+  }
 
   // Verify runtime-test-env.cjs overrides a pre-set OWK_CANDIDATE_MIN_AGE_MS=600000
   const envOverrideRes = spawnSync(
