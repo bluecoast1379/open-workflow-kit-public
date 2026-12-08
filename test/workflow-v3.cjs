@@ -47,9 +47,11 @@ function normalizeGitPathText(value) {
 function gitPorcelainHasPath(output, targetPath) {
   const hay = normalizeGitPathText(output);
   const needle = normalizeGitPathText(targetPath);
-  return process.platform === 'win32'
+  const ok = process.platform === 'win32'
     ? hay.toLowerCase().includes(needle.toLowerCase())
     : hay.includes(needle);
+  if (!ok) console.error('TMP-DIAG gitPorcelainHasPath miss: needle=' + JSON.stringify(String(targetPath)) + ' porcelain=' + JSON.stringify(String(output).slice(0, 1500)));
+  return ok;
 }
 
 test('Bug #6 回归：glob matches 正确支持 ** 与尾斜杠', () => {
