@@ -16,6 +16,8 @@ npm run check:history
 npm run build:release
 ```
 
+> 注：本地运行 `npm run check` 时，测试进程会继承当前 Shell 预设的 `OWK_NESTED_SCAN_MAX_DEPTH` 和 `OWK_NESTED_SCAN_MAX_ENTRIES` 环境变量。请勿在运行测试前把这两个变量设得过小，否则 Worktree 嵌套扫描默认深度相关用例可能误报失败。
+
 再检查本地发布清单：
 
 ```bash
