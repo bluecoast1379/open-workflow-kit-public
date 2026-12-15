@@ -29,4 +29,4 @@
 
 同架构更新时增加 `--upgrade`，预览再加 `--dry-run`。不提供历史架构转换，详见 [安装说明](../INIT.md)。
 
-维护者运行 `npm run build:release` 生成 tarball、校验和及提交清单，再发布到 GitHub Release。`package.json` 保持 `private: true`，阻止误发布到 npm registry。也可以直接 `git clone https://github.com/bluecoast1379/open-workflow-kit-public.git` 从源码安装。
+也可以直接 `git clone https://github.com/bluecoast1379/open-workflow-kit-public.git` 从源码安装。

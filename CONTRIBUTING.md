@@ -39,11 +39,21 @@ cat dist/RELEASE_MANIFEST.md
 ## 修改范围
 
 - 工具无关行为放在 `workflow/core/`。
+- 新增领域知识放在按需加载的 `workflow/core/capabilities/`（并登记到 `workflow/core/capability-map.json`），不写入常驻指令文件。
 - 新增或修改阶段时，先更新 `workflow/core/command-manifest.yaml` 和对应 core command，并运行 `npm run check:commands`。
 - 团队特化配置示例放在 `examples/`。
 - 工具特定行为放在 adapter 或初始化器生成逻辑里。
 - adapter 保持薄入口，遵守当前任务范围、已有授权与真实验证条件。
 - 执行动作遵循用户授权和实际工具权限。
+
+## 本仓库自举开发
+
+可将工作流安装到本仓库根目录用于维护任务，修改 `bin/` 或入口后用 `--upgrade` 同步本地副本（发布步骤见 [发布检查与操作](docs/release-checklist.md)）：
+
+```bash
+node bin/init-workspace.cjs --target . --tools codex --yes
+node bin/init-workspace.cjs --target . --tools codex --upgrade --yes
+```
 
 ## PR 检查清单
 

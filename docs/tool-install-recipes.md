@@ -10,6 +10,6 @@
 | Kiro           | `.kiro/steering/wf-*.md`、`.kiro/skills/wf-*/SKILL.md`              | IDE manual steering 或 CLI Skill                   |
 | Trae           | `.trae/commands/wf-*.md`、AGENTS                                    | Skills & Commands 中的命令入口                     |
 
-每个平台生成六个逻辑入口。Kiro 的 IDE 与 CLI 使用不同发现路径；同时启用 Codex 等客户端时，共享 `.agents/skills/` 可能额外显示在其他工具的 Skills 分组中。不要把文件数量直接当作 UI 菜单数量。
+Kiro 的 IDE 与 CLI 使用不同发现路径；同时启用 Codex 等客户端时，共享 `.agents/skills/` 可能额外显示在其他工具的 Skills 分组中，不要把文件数量直接当作 UI 菜单数量。
 
-当前验证是生成一致性和安装后检查。真实客户端的发现、参数、自然语言路由、范围保持与结果回传需要记录版本和日期，未完成的认证保持 `native_not_yet_manually_certified`。官方参考与状态见 [支持矩阵](../workflow/adapters/support-matrix.yaml)。
+官方路径依据与真实客户端认证状态见 [支持矩阵](../workflow/adapters/support-matrix.yaml)。

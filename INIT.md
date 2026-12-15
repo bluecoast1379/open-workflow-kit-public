@@ -17,12 +17,12 @@ node bin/init-workspace.cjs --target ../my-workspace --tools codex --yes
 | -------------------------- | -------------------------------------------------------------------- |
 | `--target <dir>`           | 工作区根目录                                                         |
 | `--tools codex,claude,...` | 选择工具；支持 codex、claude、cursor、copilot、codebuddy、kiro、trae |
-| `--yes`                    | 非交互安装                                                           |
+| `--yes, -y`                | 非交互安装                                                           |
 | `--upgrade`                | 更新本架构的已有安装，并清理不再生成且未修改的受管理文件             |
 | `--dry-run`                | 只读预览，包括未完成事务的待恢复提示                                 |
 | `--force`                  | 新安装可覆盖已有文件；升级仍保护用户修改                             |
 | `--collect-sources`        | 显式选择补充资料索引，默认不要求填满                                 |
-| `--help`                   | 完整帮助                                                             |
+| `--help, -h`               | 完整帮助                                                             |
 
 建议为当前使用的工具安装，减少多个客户端发现共享 Skills 造成的重复显示。
 

@@ -18,6 +18,7 @@ fs.mkdirSync(dist, { recursive: true });
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 console.log('Validating source...');
 runNpm(['run', 'check']);
+runNpm(['run', 'check:history']);
 const packed = JSON.parse(runNpm(['pack', '--pack-destination', dist, '--json']).stdout)[0];
 const paths = new Set(packed.files.map(file => file.path));
 for (const rel of ['bin/init-workspace.cjs', 'bin/owk.cjs', 'bin/data-codec.cjs', 'workflow/core/capability-map.json', 'workflow/core/command-manifest.yaml', 'docs/shareable-install.md']) {
