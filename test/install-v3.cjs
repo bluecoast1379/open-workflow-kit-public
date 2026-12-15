@@ -121,9 +121,15 @@ test('干净切割：v2 旧安装记录在任何写入前被拒绝，不破坏�
   const before = io.manifest(root);
   const result = install(root, ['--upgrade']);
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /schema_version 3\.0/);
-  assert.match(result.stderr, /外部状态目录中的历史 v2 任务/);
-  assert.doesNotMatch(result.stderr, /\.workflow-state/);
+  // 去掉调用栈行，避免仓库位于 .workflow-state/worktrees/ 路径下时触发误报。
+  const errorMessage = result.stderr
+    .split(/\r?\n/)
+    .filter((line) => !/^\s+at\s+/.test(line))
+    .join('\n')
+    .trim();
+  assert.match(errorMessage, /schema_version 3\.0/);
+  assert.match(errorMessage, /外部状态目录中的历史 v2 任务/);
+  assert.doesNotMatch(errorMessage, /\.workflow-state/);
   assert.deepEqual(io.manifest(root), before);
 });
 

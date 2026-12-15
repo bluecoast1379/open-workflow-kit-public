@@ -46,6 +46,15 @@ cat dist/RELEASE_MANIFEST.md
 - adapter 保持薄入口，遵守当前任务范围、已有授权与真实验证条件。
 - 执行动作遵循用户授权和实际工具权限。
 
+## 本仓库自举开发
+
+可将工作流安装到本仓库根目录用于维护任务，修改 `bin/` 或入口后用 `--upgrade` 同步本地副本（发布步骤见 [发布检查与操作](docs/release-checklist.md)）：
+
+```bash
+node bin/init-workspace.cjs --target . --tools codex --yes
+node bin/init-workspace.cjs --target . --tools codex --upgrade --yes
+```
+
 ## PR 检查清单
 
 - 修改是通用的，不绑定任何私有组织。

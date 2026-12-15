@@ -55,10 +55,11 @@
     "open-workflow-secret-scan": "bin/check-release-secrets.cjs"
   },
   "scripts": {
-    "check": "npm run check:syntax && node bin/check-sanitized.cjs && npm run check:commands && npm run check:architecture && npm run check:repo-policy && npm run check:schemas && npm run check:adapters && npm run check:links && npm run check:doc-hygiene && npm run check:api && npm run check:v3 && node test/smoke.cjs && npm run check:release-security",
+    "check": "npm run check:syntax && node bin/check-sanitized.cjs && npm run check:commands && npm run check:architecture && npm run check:repo-policy && npm run check:init-params && npm run check:schemas && npm run check:adapters && npm run check:links && npm run check:doc-hygiene && npm run check:api && npm run check:v3 && node test/smoke.cjs && npm run check:release-security",
     "check:syntax": "node scripts/check-syntax.cjs",
     "check:commands": "node bin/check-command-manifest.cjs",
     "check:repo-policy": "node scripts/check-repo-policy.cjs && node test/repo-policy.cjs",
+    "check:init-params": "node scripts/check-init-params.cjs && node test/init-params.cjs",
     "check:history": "node bin/check-history.cjs",
     "check:schemas": "node bin/check-schemas.cjs",
     "check:adapters": "node bin/check-support-matrix.cjs && node test/adapter-conformance.cjs",
