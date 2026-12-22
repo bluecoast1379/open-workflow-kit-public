@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **标准化派单契约（`task-brief.schema.json`）**：新增 `workflow/core/schemas/task-brief.schema.json`、`workflow/core/templates/task-brief.example.json` 及 `bin/check-schemas.cjs` 正反例校验，并在 `workflow/core/commands/wf-plan.md` 与 `workflow/core/templates/README.md` 补充按需引用。
+- **双语 README 与清晰定位**：`README.md` 升级为英文主入口（含与 Prompt / 技能包如 pstack 的互补对照表、真实回执/门禁输出示例及 `task-brief` 说明），新增完整中文版 `README.zh-CN.md` 并同步纳入 `package.json` 与 `scripts/check-repo-policy.cjs` 白名单。
+
 ## 3.2.2 — 2026-12-22
 
 - **Worktree 清理自硬化与文档减法（消除 3.2.1 多数已知限制）**：

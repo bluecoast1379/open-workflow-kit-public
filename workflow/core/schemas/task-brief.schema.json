@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-workflow-kit.local/schemas/task-brief.schema.json",
+  "title": "OWK v3 Task Brief (Orchestrator-to-Agent Handoff)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "task_id",
+    "goal",
+    "boundaries",
+    "failing_checks",
+    "expected_evidence"
+  ],
+  "properties": {
+    "schema_version": { "const": "3.0" },
+    "task_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+    },
+    "goal": { "type": "string", "minLength": 1 },
+    "repo": { "type": "string", "minLength": 1 },
+    "branch": { "type": ["string", "null"], "minLength": 1 },
+    "base_commit": { "type": ["string", "null"], "minLength": 1 },
+    "boundaries": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["in_scope", "out_of_scope"],
+      "properties": {
+        "in_scope": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "out_of_scope": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "max_changed_files": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "locked_decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "summary"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "summary": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "reference_inputs": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "failing_checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "assertion"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": {
+            "enum": ["command", "api", "browser", "file", "metric", "manual"]
+          },
+          "command": { "type": "string", "minLength": 1 },
+          "target": { "type": "string", "minLength": 1 },
+          "assertion": { "type": "string", "minLength": 1 }
+        },
+        "if": {
+          "properties": { "kind": { "const": "command" } },
+          "required": ["kind"]
+        },
+        "then": {
+          "required": ["command"]
+        }
+      }
+    },
+    "expected_evidence": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "verify_receipt",
+          "review_receipt",
+          "command_output",
+          "diff_summary",
+          "screenshot",
+          "log_ref",
+          "api_response"
+        ]
+      }
+    },
+    "requires_heterogeneous_review": { "type": "boolean" },
+    "irreversible_actions": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "notes": { "type": "string", "minLength": 1 }
+  }
+}

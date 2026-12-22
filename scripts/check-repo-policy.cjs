@@ -39,6 +39,7 @@ const SCRIPT_EXTENSIONS = new Set(['.cjs', '.js', '.mjs', '.cts', '.mts']);
 
 const ALLOWED_PACKAGE_FILES = new Set([
   'README.md',
+  'README.zh-CN.md',
   'INIT.md',
   'CHANGELOG.md',
   'LICENSE',
