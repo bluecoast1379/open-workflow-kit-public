@@ -269,6 +269,56 @@ try {
   const base = { schema_version: '3.0', kit_version: '3.0.0', command_count: 6, committed_transaction_id: 'a'.repeat(24) };
   assertInstance({ ...base, files: {} }, install, 'v3 install state');
   if (!schemaErrors(base, install, install, '$').length) errors.push('v3 安装必须包含逐文件记录');
+
+  const taskBrief = loadData(path.join(templateDir, 'task-brief.example.json'));
+  const taskBriefSchema = schemas.get('task-brief.schema.json');
+  assertInstance(taskBrief, taskBriefSchema, 'v3 task brief');
+  const { failing_checks: _omitChecks, ...briefMissingChecks } = taskBrief;
+  if (!schemaErrors(briefMissingChecks, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须要求 failing_checks');
+  }
+  if (!schemaErrors({ ...taskBrief, failing_checks: [] }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝空 failing_checks');
+  }
+  if (!schemaErrors({ ...taskBrief, unknown_field: true }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝未知字段');
+  }
+  if (!schemaErrors({ ...taskBrief, task_id: 'invalid id with spaces' }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝非法 task_id');
+  }
+  if (!schemaErrors({
+    ...taskBrief,
+    failing_checks: [{ id: 'cmd-no-command', kind: 'command', assertion: 'must fail without command' }]
+  }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须要求 kind=command 提供 command');
+  }
+  if (!schemaErrors({ ...taskBrief, expected_evidence: ['looks_good_to_me'] }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝未知 expected_evidence');
+  }
+  assertInstance({
+    ...taskBrief,
+    failing_checks: [
+      { id: 'ui-flow', kind: 'browser', target: 'https://example.com/settings', assertion: 'Settings saves cleanly.' }
+    ]
+  }, taskBriefSchema, 'v3 task brief (non-command failing_checks without command)');
+  if (!schemaErrors({ ...taskBrief, expected_evidence: ['verify_receipt', 'verify_receipt'] }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝重复 expected_evidence');
+  }
+  if (!schemaErrors({ ...taskBrief, boundaries: { ...taskBrief.boundaries, in_scope: [] } }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝空 boundaries.in_scope');
+  }
+  if (!schemaErrors({ ...taskBrief, boundaries: { ...taskBrief.boundaries, max_changed_files: 0 } }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝 max_changed_files < 1');
+  }
+  if (!schemaErrors({ ...taskBrief, boundaries: { ...taskBrief.boundaries, extra_scope: true } }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝 boundaries 下的未知字段');
+  }
+  if (!schemaErrors({
+    ...taskBrief,
+    failing_checks: [{ id: 'ui-extra', kind: 'browser', assertion: 'ok', extra_check_field: true }]
+  }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝 failing_checks 下的未知字段');
+  }
 } catch (error) {
   errors.push(`v3 schema fixtures: ${error.message}`);
 }

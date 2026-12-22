@@ -1,0 +1,56 @@
+{
+  "schema_version": "3.0",
+  "task_id": "OWK-EXAMPLE-01",
+  "goal": "Reject worktree cleanup when a registered nested child worktree differs only in directory casing on macOS APFS.",
+  "repo": "sample-service",
+  "branch": "bugfix-2026-12-22",
+  "base_commit": "e4531a05ead69b75a4d2042f42a8673697d33022",
+  "boundaries": {
+    "in_scope": [
+      "Canonicalize on-disk casing in comparable path resolution on darwin",
+      "Add a regression test reproducing uppercase-parent nested child worktree cleanup"
+    ],
+    "out_of_scope": [
+      "Changing git branch history",
+      "Auto-merging into prod or publishing a release"
+    ],
+    "max_changed_files": 4
+  },
+  "locked_decisions": [
+    {
+      "id": "Q1",
+      "summary": "Keep git_prune_skipped strictly boolean and fail-closed (true whenever prune did not run)."
+    }
+  ],
+  "reference_inputs": [
+    "bin/workflow-io.cjs",
+    "bin/owk-worktree.cjs",
+    "test/workflow-v3.cjs"
+  ],
+  "failing_checks": [
+    {
+      "id": "nested-case-regression",
+      "kind": "command",
+      "command": "node test/workflow-v3.cjs",
+      "assertion": "Parent worktree containing an uppercase-registered lost-.git child worktree is kept with reason has_nested_worktree and child index remains intact."
+    },
+    {
+      "id": "full-check-suite",
+      "kind": "command",
+      "command": "npm run check",
+      "assertion": "All repository checks exit with code 0."
+    }
+  ],
+  "expected_evidence": [
+    "verify_receipt",
+    "review_receipt",
+    "command_output",
+    "diff_summary"
+  ],
+  "requires_heterogeneous_review": true,
+  "irreversible_actions": [
+    "merge_to_prod",
+    "publish_release"
+  ],
+  "notes": "Stop and report if external review tooling is unavailable instead of self-approving."
+}
