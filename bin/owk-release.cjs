@@ -414,7 +414,8 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
         id: item.id,
         branch: item.branch,
         path: item.path,
-        reason: item.reason
+        reason: item.reason,
+        ...(item.merged_into_origin_prod === true ? { merged_into_origin_prod: true } : {})
       })),
       kept_candidates: pruned.kept_candidates || [],
       candidate_scan_error: pruned.candidate_scan_error ?? null,
@@ -438,7 +439,7 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
       kept_candidates: partial ? partial.kept_candidates : [],
       candidate_scan_error: partial ? (partial.candidate_scan_error ?? null) : null,
       git_prune_skipped: partial ? (partial.git_prune_skipped === true) : true,
-      ...(partial?.git_prune_reason ? { git_prune_reason: partial.git_prune_reason } : {}),
+      git_prune_reason: partial?.git_prune_reason || 'cleanup_error',
       git_prune_error: partial ? (partial.git_prune_error ?? null) : null,
       unmanaged_worktrees: partial ? partial.unmanaged_worktrees : [],
       cleaned_at: new Date().toISOString()

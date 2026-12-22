@@ -72,7 +72,7 @@ function normalizeSystemRootPath(targetPath) {
 
 function realPath(p) {
   const resolved = path.resolve(p);
-  if (process.platform === 'win32' && typeof fs.realpathSync.native === 'function') {
+  if ((process.platform === 'win32' || process.platform === 'darwin') && typeof fs.realpathSync.native === 'function') {
     try {
       return fs.realpathSync.native(resolved);
     } catch {}
@@ -91,7 +91,7 @@ function comparablePath(p) {
     return real.toLowerCase();
   }
   try {
-    return fs.realpathSync(path.resolve(p));
+    return realPath(p);
   } catch {
     return path.resolve(p);
   }

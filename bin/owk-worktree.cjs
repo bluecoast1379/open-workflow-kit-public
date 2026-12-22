@@ -92,16 +92,16 @@ function getBranchHead(repoRoot, branch, gitFn = runGit) {
   return res.status === 0 ? res.stdout.trim() : null;
 }
 
-function resolveBaseCommit(repoRoot, branch, base, existedBefore) {
+function resolveBaseCommit(repoRoot, branch, base, existedBefore, gitFn = runGit) {
   if (!existedBefore) {
-    const res = runGit(repoRoot, ['rev-parse', base]);
+    const res = gitFn(repoRoot, ['rev-parse', base]);
     return res.status === 0 ? res.stdout.trim() : null;
   }
-  if (branchExists(repoRoot, base)) {
-    const mb = runGit(repoRoot, ['merge-base', branch, base]);
+  if (branchExists(repoRoot, base, gitFn)) {
+    const mb = gitFn(repoRoot, ['merge-base', `refs/heads/${branch}`, `refs/heads/${base}`]);
     if (mb.status === 0 && mb.stdout.trim()) return mb.stdout.trim();
   }
-  return getBranchHead(repoRoot, branch);
+  return getBranchHead(repoRoot, branch, gitFn);
 }
 
 function statGitEntry(dir) {
@@ -195,6 +195,11 @@ function verifyWorktreeHeadMerged(repoRoot, wtPath, target, gitFn = runGit) {
   const headGitEntry = statGitEntry(wtPath);
   if (headGitEntry.unreadable) return { ok: false, reason: 'unreadable' };
   if (!headGitEntry.stat || headGitEntry.stat.isSymbolicLink()) return { ok: false, reason: 'unverifiable' };
+  const topRes = gitFn(wtPath, ['rev-parse', '--show-toplevel']);
+  const topPath = topRes && topRes.status === 0 ? String(topRes.stdout || '').trim() : '';
+  if (!topPath || normalizeComparablePath(topPath) !== normalizeComparablePath(wtPath)) {
+    return { ok: false, reason: 'unverifiable' };
+  }
   const headRes = gitFn(wtPath, ['rev-parse', 'HEAD']);
   const actualHead = headRes && headRes.status === 0 ? String(headRes.stdout || '').trim() : '';
   if (!actualHead) return { ok: false, reason: 'unverifiable' };
@@ -332,7 +337,7 @@ function listUnmanagedWorktrees(repoRoot, p, managedEntries, gitFn = runGit) {
 
 function isMergedInto(repoRoot, branch, target, gitFn = runGit) {
   if (!branch || !branchExists(repoRoot, branch, gitFn) || !branchExists(repoRoot, target, gitFn)) return false;
-  return gitFn(repoRoot, ['merge-base', '--is-ancestor', branch, target]).status === 0;
+  return gitFn(repoRoot, ['merge-base', '--is-ancestor', `refs/heads/${branch}`, `refs/heads/${target}`]).status === 0;
 }
 
 function hasNestedRegisteredWorktree(entryPath, liveItems) {
@@ -340,7 +345,11 @@ function hasNestedRegisteredWorktree(entryPath, liveItems) {
   const entryComparable = normalizeComparablePath(entryPath);
   return liveItems.some(item => {
     const itemEntry = normalizeEntryPath(item.path);
-    return isSubpath(entryKey, itemEntry) || isSubpath(entryComparable, itemEntry);
+    const itemComparable = normalizeComparablePath(item.path);
+    return isSubpath(entryKey, itemEntry)
+      || isSubpath(entryComparable, itemEntry)
+      || isSubpath(entryKey, itemComparable)
+      || isSubpath(entryComparable, itemComparable);
   });
 }
 
@@ -406,12 +415,11 @@ function runProtectedGitPrune(repoRoot, gitFn = runGit, options = {}) {
 }
 
 function isCommitMergedInto(repoRoot, commit, target, gitFn = runGit) {
-  if (!commit) return { ok: false, merged: false };
-  const targetExists = target.startsWith('refs/')
-    ? gitFn(repoRoot, ['show-ref', '--verify', '--quiet', target]).status === 0
-    : branchExists(repoRoot, target, gitFn);
+  if (!commit || !target) return { ok: false, merged: false };
+  const targetRef = target.startsWith('refs/') ? target : `refs/heads/${target}`;
+  const targetExists = gitFn(repoRoot, ['show-ref', '--verify', '--quiet', targetRef]).status === 0;
   if (!targetExists) return { ok: false, merged: false };
-  const res = gitFn(repoRoot, ['merge-base', '--is-ancestor', commit, target]);
+  const res = gitFn(repoRoot, ['merge-base', '--is-ancestor', commit, targetRef]);
   if (!res) return { ok: false, merged: false };
   if (res.status === 0) return { ok: true, merged: true };
   if (res.status === 1) return { ok: true, merged: false };
@@ -500,17 +508,17 @@ async function create(root, options = {}) {
       wtPath = io.inside(p.worktreesRoot, `${slug}-${crypto.randomBytes(3).toString('hex')}`);
     }
 
-    const existedBefore = branchExists(repoRoot, branch);
-    const baseCommit = resolveBaseCommit(repoRoot, branch, base, existedBefore);
+    const existedBefore = branchExists(repoRoot, branch, gitFn);
+    const baseCommit = resolveBaseCommit(repoRoot, branch, base, existedBefore, gitFn);
     const gitArgs = existedBefore
       ? ['worktree', 'add', wtPath, branch]
       : ['worktree', 'add', '-b', branch, wtPath, base];
-    const added = runGit(repoRoot, gitArgs);
+    const added = gitFn(repoRoot, gitArgs);
     if (added.status !== 0) {
       throw new Error(`创建 worktree 失败: ${(added.stderr || added.stdout).trim()}`);
     }
 
-    const headRes = runGit(wtPath, ['rev-parse', 'HEAD']);
+    const headRes = gitFn(wtPath, ['rev-parse', 'HEAD']);
     const record = {
       id: `wt-${crypto.randomUUID().slice(0, 10)}`,
       branch,
@@ -556,9 +564,9 @@ function list(root, options = {}) {
       exists,
       registered_in_git: Boolean(active),
       head: active?.head || null,
-      clean: exists ? isWorktreeClean(entry.path) : null,
-      merged_into_prod: isMergedInto(repoRoot, entry.branch, 'prod'),
-      merged_into_test: isMergedInto(repoRoot, entry.branch, 'test'),
+      clean: exists ? isWorktreeClean(entry.path, gitFn) : null,
+      merged_into_prod: isMergedInto(repoRoot, entry.branch, 'prod', gitFn),
+      merged_into_test: isMergedInto(repoRoot, entry.branch, 'test', gitFn),
       bytes: exists ? dirSizeBytes(entry.path) : 0
     };
   });
@@ -569,7 +577,7 @@ function list(root, options = {}) {
     worktrees_root: p.worktreesRoot,
     managed,
     git_worktrees: live,
-    unmanaged_worktrees: listUnmanagedWorktrees(repoRoot, p, reg.worktrees),
+    unmanaged_worktrees: listUnmanagedWorktrees(repoRoot, p, reg.worktrees, gitFn),
     exit_code: 0
   };
 }
@@ -963,7 +971,7 @@ function buildPruneNotice({
 function pruneUnlocked(repoRoot, p, options = {}) {
   const reg = loadRegistry(p);
   const removed = [];
-  const offlineRemovedIds = new Set();
+  const offlineRemovedItems = new Set();
   const kept = [];
   let reclaimedBytes = 0;
   const gitFn = typeof options.runGit === 'function' ? options.runGit : runGit;
@@ -1015,8 +1023,9 @@ function pruneUnlocked(repoRoot, p, options = {}) {
         kept.push({ ...entry, reason: 'locked_or_unverifiable_offline' });
         continue;
       }
-      if (entry.id) offlineRemovedIds.add(entry.id);
-      removed.push({ id: entry.id, branch: entry.branch, path: entry.path, bytes: 0, merged_into_prod: mergedProd });
+      const offlineItem = { id: entry.id, branch: entry.branch, path: entry.path, bytes: 0, merged_into_prod: mergedProd };
+      offlineRemovedItems.add(offlineItem);
+      removed.push(offlineItem);
       continue;
     }
 
@@ -1026,7 +1035,9 @@ function pruneUnlocked(repoRoot, p, options = {}) {
       continue;
     }
     if (mergedOnly && !mergedProd) {
-      const originProdMerged = isCommitMergedInto(repoRoot, entry.branch, 'refs/remotes/origin/prod', gitFn);
+      const originProdMerged = entry.branch && branchExists(repoRoot, entry.branch, gitFn)
+        ? isCommitMergedInto(repoRoot, `refs/heads/${entry.branch}`, 'refs/remotes/origin/prod', gitFn)
+        : { ok: false, merged: false };
       kept.push({
         ...entry,
         reason: 'unmerged_into_prod',
@@ -1187,7 +1198,7 @@ function pruneUnlocked(repoRoot, p, options = {}) {
       try {
         unmanagedOnErr = listUnmanagedWorktrees(repoRoot, p, kept, gitFn);
       } catch {}
-      const actualRemoved = removed.filter(item => !(item.id && offlineRemovedIds.has(item.id)));
+      const actualRemoved = removed.filter(item => !offlineRemovedItems.has(item));
       const actualReclaimedBytes = actualRemoved.reduce((sum, item) => sum + (item.bytes || 0), 0);
       wrapped.partialCleanup = {
         removed_count: actualRemoved.length,
