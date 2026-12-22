@@ -94,6 +94,8 @@ try {
       kept_candidates: [{ path: '/tmp/worktrees/_candidate-1', reason: 'dirty_worktree' }],
       candidate_scan_error: null,
       git_prune_skipped: false,
+      git_prune_reason: 'executed',
+      would_skip_git_prune: false,
       git_prune_error: null,
       unmanaged_worktrees: [],
       cleaned_at: now
@@ -109,6 +111,7 @@ try {
       ...releaseReceipt.worktree_cleanup,
       candidate_scan_error: 'EACCES: permission denied',
       git_prune_skipped: true,
+      git_prune_reason: 'candidate_scan_error',
       notice: '候选目录根目录扫描失败（扫描不完整，详见 candidate_scan_error）'
     }
   }, releaseSchema, 'v3 release receipt (with candidate_scan_error and git_prune_skipped)');
@@ -119,6 +122,7 @@ try {
       status: 'error',
       error: 'fatal: git worktree prune failed',
       git_prune_skipped: false,
+      git_prune_reason: 'executed_error',
       git_prune_error: 'fatal: git worktree prune failed',
       notice: '全仓 git worktree prune 执行失败（详见 git_prune_error）'
     }
@@ -127,6 +131,8 @@ try {
     kept_candidates: _omitted,
     candidate_scan_error: _omittedScanErr,
     git_prune_skipped: _omittedSkip,
+    git_prune_reason: _omittedPruneReason,
+    would_skip_git_prune: _omittedWouldSkip,
     git_prune_error: _omittedPruneErr,
     ...legacyCleanup
   } = releaseReceipt.worktree_cleanup;
@@ -155,6 +161,15 @@ try {
   }
   if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, git_prune_skipped: 1 } }, releaseSchema, releaseSchema, '$').length) {
     errors.push('v3 release receipt 必须拒绝数字类型的 git_prune_skipped');
+  }
+  if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, git_prune_reason: '' } }, releaseSchema, releaseSchema, '$').length) {
+    errors.push('v3 release receipt 必须拒绝空字符串 git_prune_reason');
+  }
+  if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, git_prune_reason: 123 } }, releaseSchema, releaseSchema, '$').length) {
+    errors.push('v3 release receipt 必须拒绝非字符串/null 的 git_prune_reason');
+  }
+  if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, would_skip_git_prune: 'false' } }, releaseSchema, releaseSchema, '$').length) {
+    errors.push('v3 release receipt 必须拒绝非布尔类型的 would_skip_git_prune');
   }
   if (!schemaErrors({ ...releaseReceipt, worktree_cleanup: { ...releaseReceipt.worktree_cleanup, git_prune_error: 123 } }, releaseSchema, releaseSchema, '$').length) {
     errors.push('v3 release receipt 必须拒绝非字符串/null 的 git_prune_error');

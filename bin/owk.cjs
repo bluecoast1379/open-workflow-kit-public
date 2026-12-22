@@ -329,7 +329,13 @@ if (require.main === module) {
     .then(code => { process.exitCode = code; })
     .catch(error => {
       const code = error?.code || 'OWK_ERROR';
-      process.stderr.write(`${JSON.stringify({ schema_version: '3.0', execution_status: 'error', error_code: code, summary: io.redact(error?.message || String(error)), exit_code: 2 })}\n`);
+      const extra = error?.partialCleanup
+        ? {
+            git_prune_skipped: error.partialCleanup.git_prune_skipped === true,
+            ...(error.partialCleanup.git_prune_reason ? { git_prune_reason: error.partialCleanup.git_prune_reason } : {})
+          }
+        : {};
+      process.stderr.write(`${JSON.stringify({ schema_version: '3.0', execution_status: 'error', error_code: code, summary: io.redact(error?.message || String(error)), ...extra, exit_code: 2 })}\n`);
       process.exitCode = 2;
     });
 }

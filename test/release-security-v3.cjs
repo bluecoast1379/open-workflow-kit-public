@@ -429,7 +429,8 @@ test('04 部署后自动安全回收 Worktree：同步/异步收敛生效、保�
     assert.equal(dep3.worktree_cleanup.status, 'skipped');
     assert.equal(dep3.worktree_cleanup.reason, 'disabled_by_contract');
     assert.equal(dep3.worktree_cleanup.candidate_scan_error, null);
-    assert.equal(dep3.worktree_cleanup.git_prune_skipped, false);
+    assert.equal(dep3.worktree_cleanup.git_prune_skipped, true);
+    assert.equal(dep3.worktree_cleanup.git_prune_reason, 'disabled_by_contract');
     assert.equal(dep3.worktree_cleanup.git_prune_error, null);
     assert.equal(fs.existsSync(wtOptOut.path), true);
   } finally {

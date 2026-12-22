@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.2.2 — 2026-12-22
+
+- **Worktree 清理自硬化与文档减法（消除 3.2.1 多数已知限制）**：
+  - `verify-candidate` 的 `finally` 改为复用共享 `runProtectedGitPrune`，避免绕过在盘 `prunable` worktree 保护检查。
+  - `removeCleanWorktreeSafely` 删除前一刻复检 `HEAD` 是否仍已合入 `prod`（`--merged-only` 时），并向最终 `git worktree remove` 显式传入 `-c status.showUntrackedFiles=normal`。
+  - `statGitEntry` 与 `inspectNonGitDir` 改为大小写不敏感匹配 `.git`（防 macOS APFS / Windows 上 `.GIT` 绕过）。
+  - `pruneUnlocked` 删除父目录前检查是否存在嵌套已登记子 worktree（命中记为 `has_nested_worktree` 并跳过全仓 prune）。
+  - `git_prune_skipped` 保持 `boolean` 且统一 Fail-Closed 语义：`dry_run` 与 `disabled_by_contract` 均返回 `true` 并附可选 `git_prune_reason`；`dry_run` 另附 `would_skip_git_prune` 表达模拟预测；`owk.cjs` 报错路径若含 `partialCleanup` 则透传 `git_prune_skipped` 与 `git_prune_reason`。
+  - 不支持 `git worktree list --porcelain -z` 的旧版 Git 上，`list` / `create` 显式报错（Fail-Closed），不再静默返回空清单。
+  - 注册表写回失败（`ENOSPC`）时，`partialCleanup.removed_count` / `reclaimed_bytes` 剔除未实际落盘生效的离线失效登记。
+  - `--merged-only` 判定本地 `prod` 未合入时，若本地存在 `origin/prod` 且分支已合入 `origin/prod`，附带只读提示 `merged_into_origin_prod: true`（不自动 fetch、不放宽安全判定）。
+  - 精简 `workflow/core/runtime/worktrees.md`、`delivery.md`、`wf-deploy.md` 中的冗余规避散文，保留核心边界说明。
+
 ## 3.2.1 — 2026-12-08
 
 - **全量文档修正（PR #3，涉及 24 个文件）**：
