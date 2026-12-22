@@ -57,8 +57,14 @@ OWK 不替代技能包，两者处在不同层、可以直接叠加使用：
 
 同一 Agent 且同一模型自审会直接被拒绝（`SELF_REVIEW_FORBIDDEN`）；放行门禁退出码 `0` 必须同时满足「实测通过」与「当前快照的异构审查通过」。
 
-```text
-SELF_REVIEW_FORBIDDEN: 异构对抗审查要求 author 与 reviewer 使用不同的 Agent 或不同的模型
+```json
+{
+  "schema_version": "3.0",
+  "execution_status": "error",
+  "error_code": "SELF_REVIEW_FORBIDDEN",
+  "summary": "SELF_REVIEW_FORBIDDEN: 异构对抗审查要求 author 与 reviewer 使用不同的 Agent 或不同的模型",
+  "exit_code": 2
+}
 ```
 
 ```json

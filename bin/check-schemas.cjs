@@ -295,6 +295,30 @@ try {
   if (!schemaErrors({ ...taskBrief, expected_evidence: ['looks_good_to_me'] }, taskBriefSchema, taskBriefSchema, '$').length) {
     errors.push('v3 task brief 必须拒绝未知 expected_evidence');
   }
+  assertInstance({
+    ...taskBrief,
+    failing_checks: [
+      { id: 'ui-flow', kind: 'browser', target: 'https://example.com/settings', assertion: 'Settings saves cleanly.' }
+    ]
+  }, taskBriefSchema, 'v3 task brief (non-command failing_checks without command)');
+  if (!schemaErrors({ ...taskBrief, expected_evidence: ['verify_receipt', 'verify_receipt'] }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝重复 expected_evidence');
+  }
+  if (!schemaErrors({ ...taskBrief, boundaries: { ...taskBrief.boundaries, in_scope: [] } }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝空 boundaries.in_scope');
+  }
+  if (!schemaErrors({ ...taskBrief, boundaries: { ...taskBrief.boundaries, max_changed_files: 0 } }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝 max_changed_files < 1');
+  }
+  if (!schemaErrors({ ...taskBrief, boundaries: { ...taskBrief.boundaries, extra_scope: true } }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝 boundaries 下的未知字段');
+  }
+  if (!schemaErrors({
+    ...taskBrief,
+    failing_checks: [{ id: 'ui-extra', kind: 'browser', assertion: 'ok', extra_check_field: true }]
+  }, taskBriefSchema, taskBriefSchema, '$').length) {
+    errors.push('v3 task brief 必须拒绝 failing_checks 下的未知字段');
+  }
 } catch (error) {
   errors.push(`v3 schema fixtures: ${error.message}`);
 }

@@ -57,8 +57,14 @@ A passing check produces a tamper-evident receipt tied to exact commit, tree SHA
 
 The same agent and model cannot approve its own patch (`SELF_REVIEW_FORBIDDEN`). Gate exit code `0` requires **both** passing verification and an approved heterogeneous review bound to the exact current snapshot.
 
-```text
-SELF_REVIEW_FORBIDDEN: author and reviewer must use a different agent or model
+```json
+{
+  "schema_version": "3.0",
+  "execution_status": "error",
+  "error_code": "SELF_REVIEW_FORBIDDEN",
+  "summary": "SELF_REVIEW_FORBIDDEN: 异构对抗审查要求 author 与 reviewer 使用不同的 Agent 或不同的模型",
+  "exit_code": 2
+}
 ```
 
 ```json
