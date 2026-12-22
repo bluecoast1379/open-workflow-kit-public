@@ -384,7 +384,8 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
       kept: [],
       kept_candidates: [],
       candidate_scan_error: null,
-      git_prune_skipped: false,
+      git_prune_skipped: true,
+      git_prune_reason: 'disabled_by_contract',
       git_prune_error: null,
       unmanaged_worktrees: [],
       cleaned_at: new Date().toISOString()
@@ -418,6 +419,7 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
       kept_candidates: pruned.kept_candidates || [],
       candidate_scan_error: pruned.candidate_scan_error ?? null,
       git_prune_skipped: pruned.git_prune_skipped === true,
+      ...(pruned.git_prune_reason ? { git_prune_reason: pruned.git_prune_reason } : {}),
       git_prune_error: gitPruneError,
       ...(pruned.notice ? { notice: pruned.notice } : {}),
       unmanaged_worktrees: pruned.unmanaged_worktrees,
@@ -436,6 +438,7 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
       kept_candidates: partial ? partial.kept_candidates : [],
       candidate_scan_error: partial ? (partial.candidate_scan_error ?? null) : null,
       git_prune_skipped: partial ? (partial.git_prune_skipped === true) : true,
+      ...(partial?.git_prune_reason ? { git_prune_reason: partial.git_prune_reason } : {}),
       git_prune_error: partial ? (partial.git_prune_error ?? null) : null,
       unmanaged_worktrees: partial ? partial.unmanaged_worktrees : [],
       cleaned_at: new Date().toISOString()

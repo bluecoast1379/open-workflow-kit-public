@@ -403,8 +403,9 @@ test('孤儿 _candidate-* 安全清理：tracked/untracked/both 分别保留，�
   });
   assert.equal(fs.existsSync(cleanSpyCand), false);
   assert.equal(spyRes.removed.some(r => r.path === cleanSpyCand), true);
-  const removeCalls = spyCalls.filter(args => args[0] === 'worktree' && args[1] === 'remove');
+  const removeCalls = spyCalls.filter(args => args.includes('worktree') && args.includes('remove'));
   assert.equal(removeCalls.length, 1);
+  assert.deepEqual(removeCalls[0].slice(0, 4), ['-c', 'status.showUntrackedFiles=normal', 'worktree', 'remove']);
   assert.equal(removeCalls[0].includes('--force'), false, 'clean candidate removal must not pass --force');
 
   // 1. CLI dry-run (without --clean-only): dirty (all 3), broken, locked, non-empty non-git & nested-.git all skipped consistently
@@ -1317,21 +1318,63 @@ test('第 4 轮安全加固：prunable 在盘保护、嵌套扫描上限 scan_in
   assert.equal(caughtWriteErr.partialCleanup.git_prune_skipped, false);
   assert.equal(fs.existsSync(emptyBeforeWriteFail), false);
 
+  //    (6c) offline-only registry entry must NOT inflate partialCleanup.removed_count on ENOSPC
+  const wtOfflineBeforeWriteFail = await worktree.create(repo, { branch: 'dev-offline-enospc', base: 'prod' });
+  fs.rmSync(wtOfflineBeforeWriteFail.path, { recursive: true, force: true });
+  let caughtOfflineWriteErr = null;
+  try {
+    fs.renameSync = (from, to) => {
+      if (path.resolve(String(to)) === path.resolve(regPath)) {
+        const err = new Error('ENOSPC: no space left on device');
+        err.code = 'ENOSPC';
+        throw err;
+      }
+      return origRenameSync.call(fs, from, to);
+    };
+    worktree.pruneUnlocked(repo, p, {});
+  } catch (err) {
+    caughtOfflineWriteErr = err;
+  } finally {
+    fs.renameSync = origRenameSync;
+  }
+  assert.ok(caughtOfflineWriteErr, 'saveRegistry failure with offline entry must throw');
+  assert.equal(caughtOfflineWriteErr.partialCleanup.removed_count, 0, 'offline-only entry must not be counted as deleted when registry write fails');
+  assert.equal(caughtOfflineWriteErr.partialCleanup.reclaimed_bytes, 0);
+  // Also verify actual owk.cjs CLI stderr JSON exposes git_prune_skipped & git_prune_reason on partialCleanup
+  const preloadFile = path.join(tempDir('owk-preload-'), 'fail-save.cjs');
+  fs.writeFileSync(
+    preloadFile,
+    `const fs = require('fs'); const path = require('path'); const orig = fs.renameSync; const target = path.resolve(${JSON.stringify(regPath)}); fs.renameSync = (f, t) => { if (path.resolve(String(t)) === target) { const e = new Error('ENOSPC: cli'); e.code = 'ENOSPC'; throw e; } return orig.call(fs, f, t); };\n`
+  );
+  const cliWriteFail = spawnSync(
+    process.execPath,
+    ['-r', preloadFile, owkCli, 'worktree', 'prune', '--root', repo],
+    { encoding: 'utf8' }
+  );
+  assert.equal(cliWriteFail.status, 2);
+  const cliWriteFailJson = JSON.parse(cliWriteFail.stderr);
+  assert.equal(cliWriteFailJson.git_prune_skipped, false);
+  assert.equal(cliWriteFailJson.git_prune_reason, 'executed');
+  // Now allow normal cleanup of the offline record
+  await worktree.prune(repo, {});
+
   // 7. [medium] git worktree list --porcelain -z unsupported (error) -> unverifiable, nothing deleted;
+  //    list/create fail closed instead of returning silent empty list;
   //    and newline-containing external state directory (POSIX only) preserves offline locked registration.
   const wtNoZ = await worktree.create(repo, { branch: 'dev-no-z', base: 'prod' });
-  const noZRes = worktree.pruneUnlocked(repo, p, {
-    runGit: (cwd, args) => {
-      if (args[0] === 'worktree' && args[1] === 'list' && args.includes('-z')) {
-        return { status: 129, stdout: '', stderr: "error: unknown switch `z'" };
-      }
-      return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+  const noZGit = (cwd, args) => {
+    if (args[0] === 'worktree' && args[1] === 'list' && args.includes('-z')) {
+      return { status: 129, stdout: '', stderr: "error: unknown switch `z'" };
     }
-  });
+    return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+  };
+  const noZRes = worktree.pruneUnlocked(repo, p, { runGit: noZGit });
   assert.equal(noZRes.removed_count, 0);
   assert.equal(noZRes.kept.some(k => k.id === wtNoZ.id && k.reason === 'unverifiable'), true);
   assert.equal(noZRes.git_prune_skipped, true);
   assert.equal(fs.existsSync(wtNoZ.path), true);
+  assert.throws(() => worktree.list(repo, { runGit: noZGit }), /--porcelain -z/);
+  await assert.rejects(() => worktree.create(repo, { branch: 'dev-no-z', base: 'prod', runGit: noZGit }), /--porcelain -z/);
   git('worktree', 'remove', '--force', wtNoZ.path);
   await worktree.prune(repo, {});
 
@@ -1385,6 +1428,158 @@ test('第 4 轮安全加固：prunable 在盘保护、嵌套扫描上限 scan_in
       }
     }
   }
+});
+
+test('v3.2.2 自硬化回归：verify-candidate 保护、HEAD/未跟踪复检、.GIT 大小写、嵌套子 worktree、dryRun 语义与 origin/prod 提示', async () => {
+  const repo = tempDir('owk-v322-');
+  const git = initGitRepo(repo);
+  fs.writeFileSync(path.join(repo, '.gitignore'), 'ignored/\n');
+  fs.writeFileSync(path.join(repo, 'base.txt'), 'v1\n');
+  git('add', '.');
+  git('commit', '-qm', 'prod baseline');
+  git('branch', '-M', 'prod');
+  const p = storage.resolve(repo);
+
+  // 1. verifyCandidate finally must NOT prune an existing prunable-on-disk sibling worktree
+  const sibWt = await worktree.create(repo, { branch: 'dev-sib-prunable', base: 'prod' });
+  const sibGitDir = fs.readFileSync(path.join(sibWt.path, '.git'), 'utf8').trim().replace(/^gitdir:\s*/, '');
+  const sibIndex = path.join(sibGitDir, 'index');
+  fs.writeFileSync(path.join(sibWt.path, 'base.txt'), 'sib-staged\n');
+  assert.equal(spawnSync('git', ['-C', sibWt.path, 'add', 'base.txt']).status, 0);
+  fs.unlinkSync(path.join(sibWt.path, '.git'));
+
+  const candBranch = 'dev-cand-target';
+  git('checkout', '-qb', candBranch);
+  fs.writeFileSync(path.join(repo, 'cand.txt'), 'ok\n');
+  git('add', 'cand.txt');
+  git('commit', '-qm', 'cand feat');
+  git('checkout', '-q', 'prod');
+  const vcRes = await worktree.verifyCandidate(repo, { branch: candBranch, target: 'prod', cmd: 'node -e "process.exit(0)"' });
+  assert.equal(vcRes.verified, true);
+  assert.equal(gitPorcelainHasPath(git('worktree', 'list', '--porcelain', '-z'), sibWt.path), true, 'verify-candidate must preserve prunable-on-disk sibling registration');
+  assert.equal(fs.existsSync(sibIndex), true, 'verify-candidate must preserve sibling private index');
+  fs.rmSync(sibWt.path, { recursive: true, force: true });
+  await worktree.prune(repo, {});
+
+  // 2. Final `git worktree remove` passes `-c status.showUntrackedFiles=normal`,
+  //    and HEAD drifting to an unmerged detached commit before remove blocks deletion (head_not_merged)
+  const wtRemoveFlags = await worktree.create(repo, { branch: 'dev-rm-flags', base: 'prod' });
+  fs.writeFileSync(path.join(wtRemoveFlags.path, 'f.txt'), 'f\n');
+  assert.equal(spawnSync('git', ['-C', wtRemoveFlags.path, 'add', 'f.txt']).status, 0);
+  assert.equal(spawnSync('git', ['-C', wtRemoveFlags.path, 'commit', '-qm', 'rm flags']).status, 0);
+  git('merge', '--no-ff', '-m', 'merge rm flags', 'dev-rm-flags');
+  const removeInvocations = [];
+  const flagRes = worktree.pruneUnlocked(repo, p, {
+    mergedOnly: true,
+    cleanOnly: true,
+    runGit: (cwd, args) => {
+      if (args.includes('worktree') && args.includes('remove')) removeInvocations.push(args.slice());
+      return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+    }
+  });
+  assert.equal(flagRes.removed_count, 1);
+  assert.equal(removeInvocations.length, 1);
+  assert.equal(removeInvocations[0][0], '-c');
+  assert.equal(removeInvocations[0][1], 'status.showUntrackedFiles=normal');
+  assert.equal(removeInvocations[0][2], 'worktree');
+  assert.equal(removeInvocations[0][3], 'remove');
+
+  const wtHeadDrift = await worktree.create(repo, { branch: 'dev-head-drift', base: 'prod' });
+  fs.writeFileSync(path.join(wtHeadDrift.path, 'm.txt'), 'm\n');
+  assert.equal(spawnSync('git', ['-C', wtHeadDrift.path, 'add', 'm.txt']).status, 0);
+  assert.equal(spawnSync('git', ['-C', wtHeadDrift.path, 'commit', '-qm', 'merged part']).status, 0);
+  git('merge', '--no-ff', '-m', 'merge head drift', 'dev-head-drift');
+  let driftTriggered = false;
+  let driftRemoveCalled = false;
+  const driftRes = worktree.pruneUnlocked(repo, p, {
+    mergedOnly: true,
+    cleanOnly: true,
+    runGit: (cwd, args) => {
+      const res = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+      if (!driftTriggered && cwd === wtHeadDrift.path && args.includes('status') && args.includes('--porcelain')) {
+        driftTriggered = true;
+        spawnSync('git', ['-C', wtHeadDrift.path, 'checkout', '--detach', 'HEAD']);
+        fs.writeFileSync(path.join(wtHeadDrift.path, 'drift.txt'), 'unmerged\n');
+        spawnSync('git', ['-C', wtHeadDrift.path, 'add', 'drift.txt']);
+        spawnSync('git', ['-C', wtHeadDrift.path, 'commit', '-qm', 'drift commit']);
+      }
+      if (args.includes('worktree') && args.includes('remove')) driftRemoveCalled = true;
+      return res;
+    }
+  });
+  assert.equal(driftRemoveCalled, false, 'HEAD drift during scan must abort git worktree remove');
+  assert.equal(driftRes.removed_count, 0);
+  assert.equal(driftRes.kept.some(k => k.id === wtHeadDrift.id && k.reason === 'head_not_merged'), true);
+  git('worktree', 'remove', '--force', wtHeadDrift.path);
+  await worktree.prune(repo, {});
+
+  // 3. Case-insensitive `.GIT` detection in inspectNonGitDir & managed --clean-only
+  const wtUpperGit = await worktree.create(repo, { branch: 'dev-upper-git', base: 'prod' });
+  fs.writeFileSync(path.join(wtUpperGit.path, 'u.txt'), 'u\n');
+  assert.equal(spawnSync('git', ['-C', wtUpperGit.path, 'add', 'u.txt']).status, 0);
+  assert.equal(spawnSync('git', ['-C', wtUpperGit.path, 'commit', '-qm', 'upper git']).status, 0);
+  git('merge', '--no-ff', '-m', 'merge upper git', 'dev-upper-git');
+  const fakeUpperRepo = path.join(wtUpperGit.path, 'ignored', 'sub');
+  fs.mkdirSync(path.join(fakeUpperRepo, '.GIT'), { recursive: true });
+  assert.equal(worktree.inspectNonGitDir(wtUpperGit.path, { ignoreRootGit: true }).status, 'contains_git');
+  const upperRes = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true });
+  assert.equal(upperRes.removed_count, 0);
+  assert.equal(upperRes.kept.some(k => k.id === wtUpperGit.id && k.reason === 'has_nested_git'), true);
+  assert.equal(upperRes.git_prune_skipped, true);
+  git('worktree', 'remove', '--force', wtUpperGit.path);
+  await worktree.prune(repo, {});
+
+  // 4. Managed parent containing an ignored, registered, lost-.git child worktree -> has_nested_worktree
+  const wtParent = await worktree.create(repo, { branch: 'dev-parent-wt', base: 'prod' });
+  fs.writeFileSync(path.join(wtParent.path, 'p.txt'), 'p\n');
+  assert.equal(spawnSync('git', ['-C', wtParent.path, 'add', 'p.txt']).status, 0);
+  assert.equal(spawnSync('git', ['-C', wtParent.path, 'commit', '-qm', 'parent']).status, 0);
+  git('merge', '--no-ff', '-m', 'merge parent', 'dev-parent-wt');
+  const nestedChildPath = path.join(wtParent.path, 'ignored', 'nested-child');
+  fs.mkdirSync(path.dirname(nestedChildPath), { recursive: true });
+  git('worktree', 'add', '--detach', nestedChildPath, 'prod');
+  const nestedChildGitDir = fs.readFileSync(path.join(nestedChildPath, '.git'), 'utf8').trim().replace(/^gitdir:\s*/, '');
+  fs.writeFileSync(path.join(nestedChildPath, 'base.txt'), 'nested-staged\n');
+  assert.equal(spawnSync('git', ['-C', nestedChildPath, 'add', 'base.txt']).status, 0);
+  fs.unlinkSync(path.join(nestedChildPath, '.git'));
+
+  const parentDry = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true, dryRun: true });
+  assert.equal(parentDry.kept.some(k => k.id === wtParent.id && k.reason === 'has_nested_worktree'), true);
+  assert.equal(parentDry.git_prune_skipped, true);
+  assert.equal(parentDry.git_prune_reason, 'dry_run');
+  assert.equal(parentDry.would_skip_git_prune, true);
+
+  const parentReal = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true });
+  assert.equal(parentReal.removed_count, 0);
+  assert.equal(parentReal.kept.some(k => k.id === wtParent.id && k.reason === 'has_nested_worktree'), true);
+  assert.equal(parentReal.git_prune_skipped, true);
+  assert.equal(gitPorcelainHasPath(git('worktree', 'list', '--porcelain', '-z'), nestedChildPath), true);
+  assert.equal(fs.existsSync(path.join(nestedChildGitDir, 'index')), true);
+  fs.rmSync(nestedChildPath, { recursive: true, force: true });
+  git('worktree', 'remove', '--force', wtParent.path);
+  await worktree.prune(repo, {});
+
+  // 5. Clean dryRun (Option A): git_prune_skipped=true, git_prune_reason='dry_run', would_skip_git_prune=false
+  const cleanDry = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true, dryRun: true });
+  assert.equal(cleanDry.git_prune_skipped, true);
+  assert.equal(cleanDry.git_prune_reason, 'dry_run');
+  assert.equal(cleanDry.would_skip_git_prune, false);
+  assert.equal(cleanDry.notice, undefined);
+
+  // 6. Local prod behind origin/prod hint (read-only, still kept as unmerged_into_prod)
+  const wtBehindOrigin = await worktree.create(repo, { branch: 'dev-in-origin-prod', base: 'prod' });
+  fs.writeFileSync(path.join(wtBehindOrigin.path, 'orig.txt'), 'orig\n');
+  assert.equal(spawnSync('git', ['-C', wtBehindOrigin.path, 'add', 'orig.txt']).status, 0);
+  assert.equal(spawnSync('git', ['-C', wtBehindOrigin.path, 'commit', '-qm', 'in origin prod']).status, 0);
+  const originHead = spawnSync('git', ['-C', wtBehindOrigin.path, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
+  git('update-ref', 'refs/remotes/origin/prod', originHead);
+  const behindOriginRes = await worktree.prune(repo, { mergedOnly: true, cleanOnly: true });
+  const behindEntry = behindOriginRes.kept.find(k => k.id === wtBehindOrigin.id);
+  assert.equal(behindEntry.reason, 'unmerged_into_prod');
+  assert.equal(behindEntry.merged_into_origin_prod, true);
+  assert.match(behindOriginRes.notice || '', /origin\/prod/);
+  git('worktree', 'remove', '--force', wtBehindOrigin.path);
+  await worktree.prune(repo, {});
 });
 
 test('异构对抗审查门禁：禁止自审、拒绝旧 commit、要求证据、变更后自动失效、打回自动写缺陷池', async () => {
