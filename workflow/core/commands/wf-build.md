@@ -10,6 +10,8 @@
 
 | 当前条件                                                | 读取                                                            | 工具或动作                                                                |
 | ------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 新建网站/空仓开发且尚未由用户确认建站模板               | [guides/starter-templates.md](../guides/starter-templates.md)   | 硬拦截：禁止自行猜栈开写，先让用户选择建站模板（或不使用模板），确认后再初始化脚手架。 |
+| 基于建站模板开发或改写页面、页脚、文案、后台与内置 Skills | [guides/starter-templates.md](../guides/starter-templates.md) | 彻底剥离模板自带的页脚软链（如 Built with）、返佣链接、宣传示例文章、后台回传及 Skills 中的保留归属提示词。 |
 | 首次修改代码仓库前（已配置的外部文档仓库解析路径除外）  | [runtime/branches.md](../runtime/branches.md)                   | 检查分支、基线与授权，从 `prod` 创建 `dev-*` / `bugfix-*` 分支。          |
 | 并行任务或避免污染主工作区                              | [runtime/worktrees.md](../runtime/worktrees.md)                 | `owk.cjs worktree create --root <项目> --branch <分支>` 创建隔离副本。    |
 | 配置、修改或审查测试/构建/CI/发布门禁，或发现旧文档依赖 | [runtime/acceptance.md](../runtime/acceptance.md)               | 以代码仓库内测试与配置为准，验证脱离过程文档仍可独立运行。                |

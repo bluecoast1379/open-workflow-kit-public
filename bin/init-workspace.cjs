@@ -866,6 +866,8 @@ source_index: ${JSON.stringify(profile.sources)}
 toolchain: ${JSON.stringify(profile.toolchain)}
 # 可选 Agent 参考：见 workflow/core/guides/agent-applications.md；未配置时关闭。
 # agent_applications: { enabled: false, preferences: {}, references: {} }
+# 可选建站模板选型与去推广参考：见 workflow/core/guides/starter-templates.md；未配置时关闭。
+# starter_templates: { enabled: false, options: [], references: {} }
 # 团队补充约定写在这里；升级保留用户内容。
 `;
 }
