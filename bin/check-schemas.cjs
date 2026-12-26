@@ -69,8 +69,12 @@ try {
   assertInstance(verdict, schemas.get('review-verdict.schema.json'), 'v3 review verdict');
   const reviewSchema = schemas.get('review-verdict.schema.json');
   if (!schemaErrors({ ...verdict, heterogeneous: false }, reviewSchema, reviewSchema, '$').length) {
-    errors.push('v3 review verdict 必须要求 heterogeneous=true');
+    errors.push('v3 review verdict 必须拒绝未显式标记 self_review_authorized=true 的 heterogeneous=false');
   }
+  if (!schemaErrors({ ...verdict, heterogeneous: false, self_review_authorized: false }, reviewSchema, reviewSchema, '$').length) {
+    errors.push('v3 review verdict 必须拒绝 self_review_authorized=false 的单模型自审回执');
+  }
+  assertInstance({ ...verdict, heterogeneous: false, self_review_authorized: true }, reviewSchema, 'v3 review verdict (authorized self-review)');
 
   const releaseReceipt = {
     schema_version: '3.0',
