@@ -109,7 +109,8 @@ async function record(root, input, options = {}) {
 
   const author = normalizeIdentity(input.author, 'author');
   const reviewer = normalizeIdentity(input.reviewer, 'reviewer');
-  if (!isHeterogeneous(author, reviewer)) {
+  const heterogeneous = isHeterogeneous(author, reviewer);
+  if (!heterogeneous && options.allowSelfReview !== true) {
     const err = new Error('SELF_REVIEW_FORBIDDEN: 异构对抗审查要求 author 与 reviewer 使用不同的 Agent 或不同的模型');
     err.code = 'SELF_REVIEW_FORBIDDEN';
     throw err;
@@ -180,7 +181,8 @@ async function record(root, input, options = {}) {
       dirty: snapshot.dirty,
       author,
       reviewer,
-      heterogeneous: true,
+      heterogeneous,
+      ...(heterogeneous ? {} : { self_review_authorized: true }),
       blast_radius_scope: input.blast_radius_scope || 'checked',
       blast_radius: blastRadius,
       findings: normalizedFindings,
@@ -240,7 +242,8 @@ function gate(root, options = {}) {
   if (!latestReview) {
     blockers.push({ code: 'REVIEW_MISSING_OR_STALE', message: '当前代码快照尚无匹配的异构对抗审查回执' });
   } else {
-    if (!isHeterogeneous(latestReview.author, latestReview.reviewer)) {
+    const identityOk = isHeterogeneous(latestReview.author, latestReview.reviewer) || latestReview.self_review_authorized === true;
+    if (!identityOk) {
       blockers.push({ code: 'SELF_REVIEW_FORBIDDEN', message: '审查回执未满足异构 Agent/模型约束' });
     }
     if (latestReview.verdict !== 'approved' || latestReview.open_important_count > 0) {
@@ -256,7 +259,7 @@ function gate(root, options = {}) {
     snapshot_sha256: snapshot.snapshot_sha256,
     dirty: snapshot.dirty,
     verify_passed: verifyStatus.passed,
-    review_passed: Boolean(latestReview && latestReview.verdict === 'approved' && latestReview.open_important_count === 0 && isHeterogeneous(latestReview.author, latestReview.reviewer)),
+    review_passed: Boolean(latestReview && latestReview.verdict === 'approved' && latestReview.open_important_count === 0 && (isHeterogeneous(latestReview.author, latestReview.reviewer) || latestReview.self_review_authorized === true)),
     passed,
     blockers,
     latest_review: latestReview,

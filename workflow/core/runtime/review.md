@@ -4,12 +4,14 @@ CLI 自身绝不调用模型 API；外部编排器或人工在开发完成后，
 
 ```bash
 node workflow/bin/owk.cjs review record --root <项目> --input verdict.json --ticket T-101
+# 仅当用户在 test 阶段明确选择「直接用当前模型、不派活」且需过 review gate 时显式传入：
+node workflow/bin/owk.cjs review record --root <项目> --input verdict.json --allow-self-review
 node workflow/bin/owk.cjs review gate --root <项目> --ticket T-101
 ```
 
 ## 硬性门禁规则
 
-1. **禁止自审**：`author: { agent, model }` 与 `reviewer: { agent, model }` 必须至少有一项不同，否则直接报 `SELF_REVIEW_FORBIDDEN`。
+1. **默认禁止自审**：未显式传入 `--allow-self-review` 时，`author: { agent, model }` 与 `reviewer: { agent, model }` 必须至少有一项不同，否则直接报 `SELF_REVIEW_FORBIDDEN`；仅当用户明确指定当前模型执行 `test` 且传入 `--allow-self-review` 时，记录 `heterogeneous: false` 与 `self_review_authorized: true` 放行（仅在 JSON 输入中写该字段无法绕过 CLI 门禁）。
 2. **快照绑定**：`target_commit` 必须等于当前 `HEAD`，且工作区快照哈希与审核时一致；审查后再改代码，旧回执自动失效。
 3. **证据化发现**：每条 `severity: "important"` 的 finding 必须附可复现证据（`repro` 或真实 `evidence_ref`）；存在未解决 `important` finding 时不得签发 `approved`。
 4. **影响面核验（`blast_radius`）**：`approved` 回执必须提供已核实的调用方与运行事实（或显式声明 `blast_radius_scope: "isolated_leaf"`）。
