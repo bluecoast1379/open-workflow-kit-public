@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **开发前建站模板选型与去推广门禁（`starter_templates`）**：新增 `workflow/core/guides/starter-templates.md`，并在 `wf-plan.md`、`wf-design.md`、`wf-build.md`、`wf-test.md`、`team-profile.template.yaml`、`bin/init-workspace.cjs` 与 `bin/adapter-renderers.cjs` 中接入新建站点开发前交互选型硬拦截、归档基座规范 `docs/TEMPLATE_AGENTS.md` 共存约束，以及剥离模板厂商页脚软链、返佣链接、预置宣传文章、后台远程回传与内置 Skills 强制保留归属提示词的去推广门禁。
 - **标准化派单契约（`task-brief.schema.json`）**：新增 `workflow/core/schemas/task-brief.schema.json`、`workflow/core/templates/task-brief.example.json` 及 `bin/check-schemas.cjs` 正反例校验，并在 `workflow/core/commands/wf-plan.md` 与 `workflow/core/templates/README.md` 补充按需引用。
 - **双语 README 与清晰定位**：`README.md` 升级为英文主入口（含与 Prompt / 技能包如 pstack 的互补对照表、真实回执/门禁输出示例及 `task-brief` 说明），新增完整中文版 `README.zh-CN.md` 并同步纳入 `package.json` 与 `scripts/check-repo-policy.cjs` 白名单。
 - **已合入分支回收规则松绑（轻方案）**：`workflow/core/runtime/branches.md` 明确永久保留 `main`/`master`/`prod`/`test`/`backup-*` 与未合入分支；已合入 `prod` 的临时开发分支推荐远端开启 GitHub `Automatically delete head branches` + `git fetch --prune`，本地仅在显式授权后经 `refs/heads/` 祖先校验且无 worktree 占用时使用 `git branch -d` 安全清理并记录 SHA。
