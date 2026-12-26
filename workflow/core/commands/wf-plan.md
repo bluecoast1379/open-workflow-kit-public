@@ -10,6 +10,7 @@
 
 | 当前条件                       | 读取                                                | 工具或动作                                                         |
 | ------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------ |
+| 新建网站/新产品立项且尚未选定建站模板基线 | [guides/starter-templates.md](../guides/starter-templates.md) | 读取可用建站模板对比并给出建议，将模板选择作为首个必答决策（Q1）交用户确认后再规划细节。 |
 | 需求有歧义、边界或覆盖风险     | [guides/requirements.md](../guides/requirements.md) | 梳理目标、边界与不变量，按影响 × 不确定性收敛关键决策（Q1–Qn）。   |
 | 需要向外部编排器或执行 Agent 交接标准化派单 Brief | [task-brief.schema.json](../schemas/task-brief.schema.json) | 可参考 [task-brief.example.json](../templates/task-brief.example.json) 输出目标、边界、可失败检查与预期证据。 |
 | 需要将规划写入外部过程文档仓库 | [runtime/documents.md](../runtime/documents.md)     | `owk.cjs documents --root <项目>` 定位文档目录，不污染代码仓构建。 |

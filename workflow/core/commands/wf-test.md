@@ -15,6 +15,7 @@
 | 配置、修改或审查测试/构建/CI/发布门禁，或发现旧文档依赖 | [runtime/acceptance.md](../runtime/acceptance.md)               | 以代码仓库内测试与配置为准，验证脱离过程文档仍可运行。                          |
 | 需要将开发成果合入 test 集成验证或核验 prod 候选树      | [runtime/branches.md](../runtime/branches.md)                   | 结合 [runtime/worktrees.md](../runtime/worktrees.md) 运行 `verify-candidate`。  |
 | 验证本次改变的 Agent 行为                               | [guides/agent-applications.md](../guides/agent-applications.md) | 按实际影响读 validation_release 的验证部分。                                    |
+| 验收基于建站模板构建的站点                              | [guides/starter-templates.md](../guides/starter-templates.md)   | 核验公网页面、配置、内容与内置 Skills 已清除模板厂商软链、推广文案与返佣参数。  |
 | 独立验收需核对需求遗漏或实现偏离                        | [guides/intent-review.md](../guides/intent-review.md)           | 只读审查直接报告；未授权不修改业务实现。                                        |
 | 验证 Bug 是否修复                                       | [guides/bug-repair.md](../guides/bug-repair.md)                 | 重跑原始复现，不能只看新增单元测试。                                            |
 
