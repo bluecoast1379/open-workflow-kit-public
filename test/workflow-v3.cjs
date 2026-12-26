@@ -1744,15 +1744,30 @@ test('异构对抗审查门禁：禁止自审、拒绝旧 commit、要求证据�
 
   assert.equal((await verify.run(repo, { cmd: 'node app.js' })).passed, true);
 
-  // 1. Self-review forbidden
+  // 1. Self-review forbidden by default (even if JSON payload tries to sneak in self_review_authorized: true)
   await assert.rejects(review.record(repo, {
+    target_commit: head,
+    author: { agent: 'codex', model: 'gpt-5' },
+    reviewer: { agent: 'codex', model: 'gpt-5' },
+    self_review_authorized: true,
+    verdict: 'approved',
+    blast_radius_scope: 'isolated_leaf',
+    summary: 'looks good to me'
+  }), /SELF_REVIEW_FORBIDDEN/);
+
+  // 1b. Explicit user-authorized self-review (--allow-self-review / allowSelfReview: true) records heterogeneous=false and passes gate
+  const selfOk = await review.record(repo, {
     target_commit: head,
     author: { agent: 'codex', model: 'gpt-5' },
     reviewer: { agent: 'codex', model: 'gpt-5' },
     verdict: 'approved',
     blast_radius_scope: 'isolated_leaf',
-    summary: 'looks good to me'
-  }), /SELF_REVIEW_FORBIDDEN/);
+    summary: 'user explicitly selected current model for test'
+  }, { allowSelfReview: true });
+  assert.equal(selfOk.exit_code, 0);
+  assert.equal(selfOk.review.heterogeneous, false);
+  assert.equal(selfOk.review.self_review_authorized, true);
+  assert.equal(review.gate(repo).passed, true);
 
   // 2. Unsubstantiated important finding rejected
   await assert.rejects(review.record(repo, {

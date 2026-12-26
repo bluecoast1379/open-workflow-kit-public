@@ -10,8 +10,9 @@
 
 | 当前条件                                                | 读取                                                            | 工具或动作                                                                      |
 | ------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| 本次请求尚未明确指定 test 由哪个模型执行                | [guides/model-assignment.md](../guides/model-assignment.md)     | 先暂停询问 test 由哪个模型做（直接用当前模型不派活 / 指定其他模型），禁止擅自外派。 |
 | 运行项目级真实产物验证或宿主浏览器回传证据              | [runtime/verification.md](../runtime/verification.md)           | `owk.cjs verify` / `begin` / `record` / `status`；未配置仓库支持 `--cmd` 回退。 |
-| 记录异构对抗审查结论或校验放行门禁                      | [runtime/review.md](../runtime/review.md)                       | `owk.cjs review record` / `gate`；强校验异构 Agent/模型、影响面与可证实发现。   |
+| 记录对抗审查结论或校验放行门禁                          | [runtime/review.md](../runtime/review.md)                       | `owk.cjs review record` / `gate`；默认强校验异构模型，用户明确选当前模型时可传 `--allow-self-review`。 |
 | 配置、修改或审查测试/构建/CI/发布门禁，或发现旧文档依赖 | [runtime/acceptance.md](../runtime/acceptance.md)               | 以代码仓库内测试与配置为准，验证脱离过程文档仍可运行。                          |
 | 需要将开发成果合入 test 集成验证或核验 prod 候选树      | [runtime/branches.md](../runtime/branches.md)                   | 结合 [runtime/worktrees.md](../runtime/worktrees.md) 运行 `verify-candidate`。  |
 | 验证本次改变的 Agent 行为                               | [guides/agent-applications.md](../guides/agent-applications.md) | 按实际影响读 validation_release 的验证部分。                                    |

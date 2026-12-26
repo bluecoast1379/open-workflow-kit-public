@@ -38,12 +38,21 @@
         "model": { "type": "string", "minLength": 1 }
       }
     },
-    "heterogeneous": { "const": true },
+    "heterogeneous": { "type": "boolean" },
+    "self_review_authorized": { "type": "boolean" },
     "verdict": { "enum": ["approved", "changes_requested"] },
     "open_important_count": { "type": "integer", "minimum": 0 },
     "summary": { "type": "string", "minLength": 1 },
     "blast_radius": { "type": "array" },
     "findings": { "type": "array" },
     "recorded_at": { "type": "string", "format": "date-time" }
+  },
+  "if": {
+    "properties": { "heterogeneous": { "const": false } },
+    "required": ["heterogeneous"]
+  },
+  "then": {
+    "required": ["self_review_authorized"],
+    "properties": { "self_review_authorized": { "const": true } }
   }
 }

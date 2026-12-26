@@ -10,7 +10,7 @@ const VALUE_OPTIONS = new Set([
   'proposal', 'fingerprint', 'incident', 'level', 'rationale', 'title', 'guard-cmd',
   'note', 'status', 'commit', 'reason'
 ]);
-const FLAG_OPTIONS = new Set(['force', 'dry-run', 'merged-only', 'clean-only', 'include-closed', 'help']);
+const FLAG_OPTIONS = new Set(['force', 'dry-run', 'merged-only', 'clean-only', 'include-closed', 'allow-self-review', 'help']);
 
 function parseArgs(argv) {
   if (!argv.length || argv[0] === '--help' || argv[0] === '-h') return { help: true };
@@ -147,7 +147,7 @@ async function main(argv = process.argv.slice(2)) {
     case 'review': {
       const rev = require('./owk-review.cjs');
       const sub = args.subcommand || 'gate';
-      if (sub === 'record') result = await rev.record(root, readInput(args), { ticket: args.ticket });
+      if (sub === 'record') result = await rev.record(root, readInput(args), { ticket: args.ticket, allowSelfReview: args['allow-self-review'] === true });
       else if (sub === 'gate') result = rev.gate(root, { suite: args.suite || 'development', ticket: args.ticket });
       else throw new Error(`未知 review 子命令: ${sub}`);
       break;
@@ -296,7 +296,7 @@ function help() {
   verify status --root dir [--suite name] [--ticket id]
 
 异构对抗审查门禁 (纯协议，零模型调用):
-  review record --root dir --input verdict.json [--ticket id]
+  review record --root dir --input verdict.json [--ticket id] [--allow-self-review]
   review gate --root dir [--suite development] [--ticket id]
 
 三层密钥门禁与多组件发布:
