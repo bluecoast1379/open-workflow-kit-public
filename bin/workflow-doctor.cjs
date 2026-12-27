@@ -141,6 +141,15 @@ function inspect(root) {
     }
   }
 
+  try {
+    const docs = require('./check-doc-hygiene.cjs').checkDocHygiene(location, { entriesOnly: true, checkTeamProfile: false });
+    for (const issue of docs.findings) {
+      findings.push({ code: 'ENTRY_DOC_ERROR', rule: issue.code, path: issue.file, line: issue.line, message: issue.fix_hint });
+    }
+  } catch {
+    findings.push({ code: 'ENTRY_DOC_ERROR', message: '无法检查入口文档，请检查入口文件、命令清单及 package.json 是否可读且格式正确。' });
+  }
+
   const entries = [];
   for (const rel of Object.keys(state.files || {}).sort()) {
     for (const spec of ENTRY_PATTERNS) {
@@ -192,7 +201,7 @@ function inspect(root) {
     }
   }
 
-  const blocking = ['MISSING', 'UNREADABLE', 'CORRUPT_INSTALL_STATE', 'UNSUPPORTED_INSTALL_SCHEMA', 'INVALID_PROJECT_CONTRACT', 'STORAGE_CONFIG_ERROR', 'SENSITIVE_SOURCE_INDEX_PATH'];
+  const blocking = ['ENTRY_DOC_ERROR', 'MISSING', 'UNREADABLE', 'CORRUPT_INSTALL_STATE', 'UNSUPPORTED_INSTALL_SCHEMA', 'INVALID_PROJECT_CONTRACT', 'STORAGE_CONFIG_ERROR', 'SENSITIVE_SOURCE_INDEX_PATH'];
   return {
     schema_version: '3.0',
     cwd: root,

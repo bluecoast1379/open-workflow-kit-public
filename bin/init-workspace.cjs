@@ -22,7 +22,7 @@ const TOOL_ALIASES = {
   'open-code': 'opencode'
 };
 const GENERATED_BY = `open-workflow-kit ${readPackageVersion()}`;
-const { makeAgentsEntry, makeWorkflowSkill, makeWorkflowSkillMetadata, makeSlashCommand, makeCursorCommand, makeTraeCommand, makeCopilotPrompt, makeCodeBuddyCommand, makeOpenCodeCommand, makeKiroManualSteering, makeGenericInstructions, makeKiroRootSteering, makeCursorRule } = require('./adapter-renderers.cjs').createRenderers(readPackageVersion(), COMMANDS);
+const { makeAgentsEntry, makeClaudeEntry, makeWorkflowSkill, makeWorkflowSkillMetadata, makeSlashCommand, makeCursorCommand, makeTraeCommand, makeCopilotPrompt, makeCodeBuddyCommand, makeOpenCodeCommand, makeKiroManualSteering, makeGenericInstructions, makeKiroRootSteering, makeCursorRule } = require('./adapter-renderers.cjs').createRenderers(COMMANDS);
 
 const REQUIRED_SOURCES = [
   {
@@ -364,6 +364,25 @@ function detectTechStack(dir) {
   return stack.length ? stack : ['unknown'];
 }
 
+// Ignored build outputs and local notes must not change a shared index on upgrade.
+// Git keeps already tracked files visible even when an ignore rule matches them.
+function sharedSources(root, candidates) {
+  const git = path.join(root, '.git');
+  if (!candidates.length || !fs.existsSync(git) ||
+      !(fs.existsSync(path.join(git, 'HEAD')) || fs.lstatSync(git).isFile())) return candidates;
+  const env = { ...process.env };
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_PREFIX']) delete env[key];
+  // List visible files once. Passing paths inside a submodule to check-ignore aborts the entire batch.
+  const result = require('child_process').spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+    cwd: root, env, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024
+  });
+  if (result.status !== 0) {
+    throw new Error('无法核对 Git 忽略规则，已停止生成共享文档索引。请检查目标仓库与 Git 环境。');
+  }
+  const visible = new Set(result.stdout.split('\0'));
+  return candidates.filter(rel => visible.has(rel));
+}
+
 function scanRequiredSources(root) {
   const candidates = [];
   walkFiles(root, 4, (file) => {
@@ -374,9 +393,10 @@ function scanRequiredSources(root) {
     candidates.push(rel);
   });
 
+  const visible = sharedSources(root, candidates);
   const result = {};
   for (const source of REQUIRED_SOURCES) {
-    const matches = candidates.filter((rel) => source.match.test(rel)).slice(0, 20);
+    const matches = visible.filter((rel) => source.match.test(rel)).slice(0, 20);
     result[source.key] = matches.length
       ? { status: 'detected', paths: matches }
       : { status: 'missing', paths: [] };
@@ -439,7 +459,9 @@ function buildInstallPlan(target, profile, options) {
 
   // AGENTS.md is the short tool-neutral entry and on-demand index.
   // Generate it regardless of selected tools so every adapter can point to it.
-  add('AGENTS.md', makeAgentsEntry(profile));
+  add('AGENTS.md', makeAgentsEntry(profile, {
+    hasTemplateGuide: fs.existsSync(path.join(target, 'docs/TEMPLATE_AGENTS.md'))
+  }));
   if (profile.enabledTools.includes('codex')) {
     // Codex 项目级机制是根 AGENTS.md（自动读取）与 .agents/skills/。
     // 项目级 .codex/prompts/ 不会被加载。
@@ -450,7 +472,7 @@ function buildInstallPlan(target, profile, options) {
     }
   }
   if (profile.enabledTools.includes('claude')) {
-    add('CLAUDE.md', makeGenericInstructions('Claude Code'));
+    add('CLAUDE.md', makeClaudeEntry());
     for (const command of COMMANDS) {
       add(`.claude/commands/${command.skill_slug}.md`, makeSlashCommand('Claude Code', command, '$ARGUMENTS'));
     }

@@ -13,7 +13,7 @@
 | 多组件顺序发布、回滚与后置烟测收敛       | [发布执行](runtime/delivery.md)         | `release deploy / rollback`                                          |
 | 缺陷信号记录、高频错误聚合与教训硬化     | [教训硬化](runtime/hardening.md)        | `harden record / scan / propose / list / prove-red / verify / close` |
 | 线上定时烟测、防抖冷却与自动修复熔断     | [线上烟测](runtime/smoke.md)            | `smoke run / ingest / attempt / status / reset`                      |
-| 只读安装与 7 平台入口诊断                | [发现诊断](quality/discovery.md)        | `doctor`                                                             |
+| 只读安装与 8 平台入口诊断                | [发现诊断](quality/discovery.md)        | `doctor`                                                             |
 | 按实际代码影响选择领域参考               | [能力选择](runtime/capabilities.md)     | `capabilities`                                                       |
 
 退出码约定：`0` 通过/查询成功，`1` 断言或门禁未通过，`2` 参数或设施错误，`3` 外部条件阻塞/安全门禁拦截/熔断升级人工。
