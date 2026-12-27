@@ -29,14 +29,32 @@ function applyInstallTransaction(input) {
     error.proposal_root = proposalRoot;
     throw error;
   }
+  const journalFile = path.join(target, 'workflow', '.open-workflow-kit-transaction.json');
+  const installFile = path.join(target, 'workflow', '.open-workflow-kit-install.json');
+  const commandCount = Number(String(writes.find(w => w.rel === 'workflow/core/command-manifest.yaml')?.content || '').match(/^command_count:\s*(\d+)/m)?.[1] || 0);
+  if (options.upgrade && preflight.actions.length === 0 && fs.existsSync(installFile)) {
+    const prev = mergeCore.registry(target);
+    let journalCommitted = true;
+    if (fs.existsSync(journalFile)) {
+      try { journalCommitted = JSON.parse(fs.readFileSync(journalFile, 'utf8')).status === 'committed'; } catch { journalCommitted = false; }
+    }
+    if (
+      journalCommitted &&
+      prev.schema_version === '3.0' &&
+      prev.kit_version === (input.kitVersion || 'development') &&
+      prev.command_count === commandCount &&
+      JSON.stringify(prev.files) === JSON.stringify(preflight.files)
+    ) {
+      cleanupEmptyDirs(input.cleanupDirs || [], target);
+      return { transaction_id: prev.committed_transaction_id || 'noop', status: 'committed', action_count: 0, proposals: preflight.proposals, kept: preflight.kept };
+    }
+  }
   const id = crypto.randomBytes(12).toString('hex');
   const token = crypto.randomBytes(24).toString('hex');
   const tokenHash = sha256(token);
   const transactionRoot = path.join(target, 'workflow', '.open-workflow-kit-transactions', id);
-  const journalFile = path.join(target, 'workflow', '.open-workflow-kit-transaction.json');
-  const installFile = path.join(target, 'workflow', '.open-workflow-kit-install.json');
   const installState = {
-    schema_version: '3.0', kit_version: input.kitVersion || 'development', command_count: Number(String(writes.find(w => w.rel === 'workflow/core/command-manifest.yaml')?.content || '').match(/^command_count:\s*(\d+)/m)?.[1] || 0),
+    schema_version: '3.0', kit_version: input.kitVersion || 'development', command_count: commandCount,
     committed_transaction_id: id, files: preflight.files
   };
   preflight.actions.push({ kind: 'write', rel: 'workflow/.open-workflow-kit-install.json', bytes: Buffer.from(JSON.stringify(installState, null, 2) + '\n'), existed: fs.existsSync(installFile), beforeSha256: fileHashOrNull(installFile) });

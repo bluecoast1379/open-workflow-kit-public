@@ -84,14 +84,14 @@ write('apps/web/.git/config', '[remote "origin"]\n\turl = git@gitlab.example-sel
 
 run([
   '--target', tmp,
-  '--tools', 'codex,claude,cursor,copilot,codebuddy,kiro,trea',
+  '--tools', 'codex,claude,cursor,copilot,codebuddy,kiro,trea,opencode',
   '--yes'
 ]);
 
 for (const rel of ['AGENTS.md', 'CLAUDE.md', 'workflow/team-profile.yaml', 'workflow/TOOLCHAIN_MCP_PLAN.md', 'workflow/bin/owk.cjs']) assertFile(rel);
 if(commands.length !== 6) throw new Error('默认入口必须恰好六个');
 for (const command of commands) {
-  for (const rel of [`.agents/skills/${command.skill_slug}/SKILL.md`, `.agents/skills/${command.skill_slug}/agents/openai.yaml`, `.claude/commands/${command.skill_slug}.md`, `.cursor/commands/${command.skill_slug}.md`, `.github/prompts/${command.skill_slug}.prompt.md`, `.codebuddy/commands/${command.skill_slug}.md`, `.kiro/steering/${command.skill_slug}.md`, `.kiro/skills/${command.skill_slug}/SKILL.md`, `.trae/commands/${command.skill_slug}.md`]) assertFile(rel);
+  for (const rel of [`.agents/skills/${command.skill_slug}/SKILL.md`, `.agents/skills/${command.skill_slug}/agents/openai.yaml`, `.claude/commands/${command.skill_slug}.md`, `.cursor/commands/${command.skill_slug}.md`, `.github/prompts/${command.skill_slug}.prompt.md`, `.codebuddy/commands/${command.skill_slug}.md`, `.kiro/steering/${command.skill_slug}.md`, `.kiro/skills/${command.skill_slug}/SKILL.md`, `.trae/commands/${command.skill_slug}.md`, `.opencode/commands/${command.skill_slug}.md`]) assertFile(rel);
   assertContains(`.agents/skills/${command.skill_slug}/agents/openai.yaml`, 'allow_implicit_invocation: true');
   assertContains(`.agents/skills/${command.skill_slug}/agents/openai.yaml`, `$${command.skill_slug}`);
   const cursor = fs.readFileSync(path.join(tmp, `.cursor/commands/${command.skill_slug}.md`), 'utf8');
@@ -153,7 +153,7 @@ if (fs.existsSync(path.join(tmp,'workflow/local'))) throw new Error('安装不�
   if (classified.local.length !== 4) throw new Error('本地私有路径分流数量不正确');
 }
 
-assertContains('workflow/adapters/support-matrix.yaml', 'claim: "7 official project-level adapters; generated conformance is not real-tool certification"');
+assertContains('workflow/adapters/support-matrix.yaml', 'claim: "8 official project-level adapters; generated conformance is not real-tool certification"');
 assertContains('workflow/adapters/support-matrix.yaml', 'support_level: "native"');
 assertContains('workflow/adapters/support-matrix.yaml', 'invocation_style: "slash_fuzzy"');
 assertContains('workflow/adapters/support-matrix.yaml', 'invocation_style: "skill_picker_fuzzy"');
@@ -161,6 +161,7 @@ assertContains('workflow/adapters/support-matrix.yaml', 'exact_command_id_slash:
 assertContains('workflow/adapters/support-matrix.yaml', 'multi_tool_coexistence_note: "Codex requires shared .agents/skills');
 assertContains('workflow/adapters/support-matrix.yaml', 'Codex .agents/skills entries may additionally appear in Cursor');
 assertContains('workflow/adapters/support-matrix.yaml', 'Codex .agents/skills entries may additionally appear in Trae');
+assertContains('workflow/adapters/support-matrix.yaml', 'Codex .agents/skills entries may additionally appear in OpenCode');
 assertContains('workflow/adapters/support-matrix.yaml', 'invocation_style: "prompt_fuzzy"');
 {
   const generatedCommandCheck = path.join(tmp, 'workflow/bin/check-command-manifest.cjs');

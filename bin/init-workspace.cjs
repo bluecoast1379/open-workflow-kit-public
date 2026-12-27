@@ -11,16 +11,18 @@ const { isIndexableSourcePath, inspectPathSensitivity, isNoiseSourcePath } = req
 const KIT_ROOT = path.resolve(__dirname, '..');
 const COMMAND_MANIFEST = loadCommandManifest(path.join(KIT_ROOT, 'workflow/core/command-manifest.yaml'));
 const COMMANDS = COMMAND_MANIFEST.commands;
-const SUPPORTED_TOOLS = ['codex', 'claude', 'cursor', 'copilot', 'codebuddy', 'kiro', 'trae'];
+const SUPPORTED_TOOLS = ['codex', 'claude', 'cursor', 'copilot', 'codebuddy', 'kiro', 'trae', 'opencode'];
 const TOOL_ALIASES = {
   trea: 'trae',
   claude_code: 'claude',
   'claude-code': 'claude',
   github_copilot: 'copilot',
-  'github-copilot': 'copilot'
+  'github-copilot': 'copilot',
+  open_code: 'opencode',
+  'open-code': 'opencode'
 };
 const GENERATED_BY = `open-workflow-kit ${readPackageVersion()}`;
-const { makeAgentsEntry, makeWorkflowSkill, makeWorkflowSkillMetadata, makeSlashCommand, makeCursorCommand, makeTraeCommand, makeCopilotPrompt, makeCodeBuddyCommand, makeKiroManualSteering, makeGenericInstructions, makeKiroRootSteering, makeCursorRule } = require('./adapter-renderers.cjs').createRenderers(readPackageVersion(), COMMANDS);
+const { makeAgentsEntry, makeWorkflowSkill, makeWorkflowSkillMetadata, makeSlashCommand, makeCursorCommand, makeTraeCommand, makeCopilotPrompt, makeCodeBuddyCommand, makeOpenCodeCommand, makeKiroManualSteering, makeGenericInstructions, makeKiroRootSteering, makeCursorRule } = require('./adapter-renderers.cjs').createRenderers(readPackageVersion(), COMMANDS);
 
 const REQUIRED_SOURCES = [
   {
@@ -281,6 +283,7 @@ function detectTools(root) {
   if (exists('.codebuddy')) hits.push('codebuddy');
   if (exists('.kiro')) hits.push('kiro');
   if (exists('.trae') || exists('.trae-cn')) hits.push('trae');
+  if (exists('.opencode')) hits.push('opencode');
   return hits;
 }
 
@@ -431,7 +434,7 @@ function buildInstallPlan(target, profile, options) {
     add(path.join('workflow/bin', path.relative('bin', rel)), readKitFile(rel));
   }
   add('workflow/TOOLCHAIN_MCP_PLAN.md', makeToolchainPlan(profile));
-  add('workflow/INSTALL_REPORT.md', makeInstallReport(profile, options));
+  add('workflow/INSTALL_REPORT.md', makeInstallReport(profile, options, target));
   if (options.collectSources && profile.missing.length) add('workflow/INITIALIZATION_QUESTIONS.md', makeQuestions(profile));
 
   // AGENTS.md is the short tool-neutral entry and on-demand index.
@@ -486,6 +489,12 @@ function buildInstallPlan(target, profile, options) {
     // 每阶段只生成一份 Command，避免 Commands 与 Skills 分组出现重复入口。
     for (const command of COMMANDS) {
       add(`.trae/commands/${command.skill_slug}.md`, makeTraeCommand(command));
+    }
+  }
+  if (profile.enabledTools.includes('opencode')) {
+    // OpenCode 默认读取根 AGENTS.md，并通过 .opencode/commands/ 提供项目级斜杠命令。
+    for (const command of COMMANDS) {
+      add(`.opencode/commands/${command.skill_slug}.md`, makeOpenCodeCommand(command));
     }
   }
 
@@ -814,11 +823,11 @@ function makeWorkflowReadme() {
 `;
 }
 
-function makeInstallReport(profile, options) {
-  return `# 安装报告
+function makeInstallReport(profile, options, target) {
+  const render = (ts) => `# 安装报告
 
 - 生成器: ${GENERATED_BY}
-- 生成时间: ${new Date().toISOString()}
+- 生成时间: ${ts}
 - 启用工具: ${profile.enabledTools.join(', ')}
 - 已识别工具: ${profile.detectedTools.join(', ') || '(无)'}
 - 已识别仓库: ${profile.repos.length}
@@ -833,6 +842,19 @@ ${profile.missing.length ? profile.missing.map((item) => `- ${item.label} (${ite
 
 初始化器没有执行远程 Git 命令、创建分支、push 代码、触发构建 / 部署任务，也没有执行数据库写入。
 `;
+  if (options.upgrade && target) {
+    const existingFile = path.join(target, 'workflow/INSTALL_REPORT.md');
+    if (fs.existsSync(existingFile)) {
+      try {
+        const existing = fs.readFileSync(existingFile, 'utf8');
+        const m = existing.match(/^- 生成时间:\s*(.+)$/m);
+        if (m && render(m[1]) === existing) return existing;
+      } catch {
+        /* ignore unreadable existing report */
+      }
+    }
+  }
+  return render(new Date().toISOString());
 }
 
 function makeQuestions(profile) {

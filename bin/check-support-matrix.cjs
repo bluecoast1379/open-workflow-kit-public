@@ -16,8 +16,8 @@ try {
 
 const expectedRoot = {
   schema_version: '3.0',
-  claim: '7 official project-level adapters; generated conformance is not real-tool certification',
-  multi_tool_coexistence_note: 'Codex requires shared .agents/skills; Cursor, Trae and other Agent Skills clients may also display those Skills beside their direct Commands. The kit removes tool-owned duplicate stage Skills but cannot hide an open-standard repo Skill from peer clients.'
+  claim: '8 official project-level adapters; generated conformance is not real-tool certification',
+  multi_tool_coexistence_note: 'Codex requires shared .agents/skills; Cursor, Trae, OpenCode and other Agent Skills clients may also display those Skills beside their direct Commands. The kit removes tool-owned duplicate stage Skills but cannot hide an open-standard repo Skill from peer clients.'
 };
 for (const [field, expectedValue] of Object.entries(expectedRoot)) {
   const value = parseRootScalar(text, field);
@@ -78,6 +78,14 @@ const expected = {
     patterns: ['.trae/commands/{skill_slug}.md'],
     surfaces: ['Settings > Skills & Commands', 'slash command panel'],
     secondaryDocs: ['https://www.trae.ai/changelog']
+  },
+  opencode: {
+    invocation: 'slash_fuzzy',
+    exactSlash: 'supported',
+    documentation: 'https://opencode.ai/docs/commands/',
+    patterns: ['.opencode/commands/{skill_slug}.md'],
+    surfaces: ['slash command menu'],
+    secondaryDocs: ['https://opencode.ai/docs/rules/']
   }
 };
 
@@ -150,7 +158,7 @@ if (trae) {
   }
 }
 
-for (const name of ['cursor', 'trae']) {
+for (const name of ['cursor', 'trae', 'opencode']) {
   const note = tools[name] && tools[name].coexistence_note;
   if (typeof note !== 'string' || !note.includes('Codex .agents/skills')) {
     errors.push(`${name} 必须披露与 Codex 共存时的共享 Skill 可见性`);
@@ -159,7 +167,7 @@ for (const name of ['cursor', 'trae']) {
 
 const nativeCount = Object.values(tools).filter((tool) => tool.support_level === 'native').length;
 const compatibleCount = Object.values(tools).filter((tool) => tool.support_level === 'compatible').length;
-if (nativeCount !== 7) errors.push(`native 数量应为 7，当前 ${nativeCount}`);
+if (nativeCount !== 8) errors.push(`native 数量应为 8，当前 ${nativeCount}`);
 if (compatibleCount !== 0) errors.push(`compatible 数量应为 0，当前 ${compatibleCount}`);
 
 if (errors.length) {
@@ -168,7 +176,7 @@ if (errors.length) {
   process.exit(1);
 }
 
-console.log('Adapter 支持矩阵校验通过：7 个官方项目级 adapter；自动一致性与真实工具认证已分离。');
+console.log('Adapter 支持矩阵校验通过：8 个官方项目级 adapter；自动一致性与真实工具认证已分离。');
 
 function assertArrayContains(toolName, field, actual, expectedValues) {
   if (!Array.isArray(actual)) {

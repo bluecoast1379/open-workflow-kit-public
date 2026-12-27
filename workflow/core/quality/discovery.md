@@ -6,5 +6,5 @@
 node workflow/bin/owk.cjs doctor --root .
 ```
 
-- 巡检全部 7 个支持平台（Codex / Claude Code / Cursor / Copilot / CodeBuddy / Kiro / Trae）的生成入口、安装清单、外部状态库与 `.owk/project.json`。
+- 巡检全部 8 个支持平台（Codex / Claude Code / Cursor / Copilot / CodeBuddy / Kiro / Trae / OpenCode）的生成入口、安装清单、外部状态库与 `.owk/project.json`。
 - 文件存在不代表宿主客户端已加载；未出现时请在安装目录新建聊天，必要时重启客户端，不擅自覆盖或复制到全局目录。
