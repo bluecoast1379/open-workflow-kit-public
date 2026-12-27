@@ -364,6 +364,25 @@ function detectTechStack(dir) {
   return stack.length ? stack : ['unknown'];
 }
 
+// Ignored build outputs and local notes must not change a shared index on upgrade.
+// Git keeps already tracked files visible even when an ignore rule matches them.
+function sharedSources(root, candidates) {
+  const git = path.join(root, '.git');
+  if (!candidates.length || !fs.existsSync(git) ||
+      !(fs.existsSync(path.join(git, 'HEAD')) || fs.lstatSync(git).isFile())) return candidates;
+  const env = { ...process.env };
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_PREFIX']) delete env[key];
+  // List visible files once. Passing paths inside a submodule to check-ignore aborts the entire batch.
+  const result = require('child_process').spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+    cwd: root, env, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024
+  });
+  if (result.status !== 0) {
+    throw new Error('无法核对 Git 忽略规则，已停止生成共享文档索引。请检查目标仓库与 Git 环境。');
+  }
+  const visible = new Set(result.stdout.split('\0'));
+  return candidates.filter(rel => visible.has(rel));
+}
+
 function scanRequiredSources(root) {
   const candidates = [];
   walkFiles(root, 4, (file) => {
@@ -374,9 +393,10 @@ function scanRequiredSources(root) {
     candidates.push(rel);
   });
 
+  const visible = sharedSources(root, candidates);
   const result = {};
   for (const source of REQUIRED_SOURCES) {
-    const matches = candidates.filter((rel) => source.match.test(rel)).slice(0, 20);
+    const matches = visible.filter((rel) => source.match.test(rel)).slice(0, 20);
     result[source.key] = matches.length
       ? { status: 'detected', paths: matches }
       : { status: 'missing', paths: [] };

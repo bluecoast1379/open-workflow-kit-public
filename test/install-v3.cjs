@@ -264,6 +264,29 @@ test('旧版双入口升级保留项目红线和 Claude 补充，按需加载模
   assert.match(success(install(root, ['--upgrade'], { tools })).stdout, /\(0 actions\)/);
 });
 
+test('source_index 排除 Git 忽略的产物，保留已跟踪文档，构建后升级无变化', () => {
+  const root = temp();
+  const git = (...args) => success(spawnSync('git', args, { cwd: root, encoding: 'utf8' }));
+  git('init', '-q');
+  const docs = path.join(root, 'docs');
+  fs.mkdirSync(docs);
+  fs.writeFileSync(path.join(docs, 'design.md'), '# Design\n');
+  git('add', '-f', 'docs/design.md');
+  fs.writeFileSync(path.join(root, 'README.md'), '# Public\n');
+  fs.writeFileSync(path.join(root, '.gitignore'), 'docs/\n');
+  success(install(root));
+  success(install(root, ['--upgrade'])); // Settle the initial adapter discovery report.
+  const file = path.join(root, 'workflow/team-profile.yaml');
+  const before = fs.readFileSync(file, 'utf8');
+  assert.ok(before.includes('docs/design.md'));
+  assert.ok(before.includes('README.md'));
+  fs.writeFileSync(path.join(docs, 'local build.md'), '# Generated\n');
+  const after = success(install(root, ['--upgrade', '--dry-run']));
+  assert.equal(JSON.parse(after.stdout.trim().split('\n').at(-1)).actions, 0);
+  success(install(root, ['--upgrade']));
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+});
+
 test('source_index 黄金分类回归与私密/噪声/符号链接全链路拦截（含 doctor 检测）', () => {
   const { loadData } = require('../bin/data-codec.cjs');
   const root = temp();
