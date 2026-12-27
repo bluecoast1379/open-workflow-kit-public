@@ -2,7 +2,7 @@
 
 `node workflow/bin/owk.cjs documents --root <代码项目>` 只读返回文档位置，测试与 Git 检查仍以代码项目为根。
 
-测试、构建和 CI 不依赖本库中的旧过程文档；验收以代码仓库内测试与 `.owk/project.json` 配置为准。调整依赖时读 [验收依赖边界](acceptance.md)。
+测试、构建和 CI 不依赖旧过程文档。验收使用代码仓内测试，有 `.owk/project.json` 时按契约执行，缺失时按 [实测验证](verification.md) 使用项目已有命令。调整依赖时读 [验收依赖边界](acceptance.md)。
 
 多项目容器可在 `workflow/document-store.json` 配置：
 
