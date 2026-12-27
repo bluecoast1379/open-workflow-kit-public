@@ -141,6 +141,7 @@ function buildPreflight(target, writes, removes, options) {
       }
     }
     files[write.rel]=mergeCore.record(next,merged);
+    if (current && current.equals(merged)) continue;
     actions.push({ kind: 'write', rel: write.rel, bytes: merged, existed, beforeSha256: current ? sha256(current) : null });
   }
   for (const remove of removes) {
