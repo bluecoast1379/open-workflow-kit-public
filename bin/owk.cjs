@@ -277,7 +277,7 @@ function help() {
 用法: node workflow/bin/owk.cjs <command> [subcommand] [options]
 
 基础与脚手架:
-  doctor [--root dir]                        只读巡检 7 平台安装、存储与 .owk/project.json
+  doctor [--root dir]                        只读巡检 8 平台安装、存储与 .owk/project.json
   storage [--root dir]                       只读查询外部状态目录的 v3 存储（默认 ~/.local/state/open-workflow-kit/<repo>-<hash>/v3/，可用 OWK_STATE_HOME 或 workflow/runtime-store.json 覆盖）
   documents [--root dir]                     只读解析外部 workflow-docs/<repo>-v<ver> 目录
   init-project [--root dir] [--dry-run]      按仓库技术栈起草 .owk/project.json 脚手架

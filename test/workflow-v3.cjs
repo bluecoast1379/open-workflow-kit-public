@@ -148,6 +148,25 @@ test('Bug #1 & #4 回归：Git 快照遵守 .gitignore 且结构化脱敏不破�
   assert.ok(fs.statSync(receiptFile).size < 4096, 'receipt JSON must stay compact (< 4 KiB)');
 });
 
+test('缺少契约时必须提供实际验证命令，损坏的契约不能当成缺失处理', async () => {
+  const repo = tempDir();
+  const git = initGitRepo(repo);
+  fs.writeFileSync(path.join(repo, 'check.cjs'), 'process.exit(0);\n');
+  git('add', '.');
+  git('commit', '-qm', 'project check');
+  const empty = await verify.run(repo);
+  assert.equal(empty.zero_config, true);
+  assert.equal(empty.passed, false);
+  assert.match(empty.message, /--cmd/);
+  const options = { cmd: 'node check.cjs' };
+  assert.equal((await verify.run(repo, options)).passed, true);
+  fs.writeFileSync(path.join(repo, 'check.cjs'), 'process.exit(1);\n');
+  assert.equal((await verify.run(repo, options)).passed, false);
+  fs.mkdirSync(path.join(repo, '.owk'));
+  fs.writeFileSync(path.join(repo, '.owk/project.json'), '{}');
+  await assert.rejects(verify.run(repo, options), /schema_version/);
+});
+
 test('Bug #2 回归：去噪环境指纹支持跨 Agent 复用，显式 env_keys 变化才失效', async () => {
   const repo = tempDir();
   const git = initGitRepo(repo);

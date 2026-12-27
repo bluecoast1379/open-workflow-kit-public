@@ -36,7 +36,30 @@ try {
   for (const expected of ['DEAD_V2_CLI', 'UNKNOWN_OWK_SUBCOMMAND', 'DUPLICATE_RENAME_ARTIFACT', 'DEAD_V2_FEATURES_PATH', 'PHANTOM_TOPIC_REFERENCE', 'SENSITIVE_SOURCE_INDEX_PATH']) {
     assert.ok(codes.has(expected), `Expected finding ${expected}, got ${[...codes].join(', ')}`);
   }
-  console.log('Doc hygiene unit tests passed (clean + 6 negative rules).');
+  // Installed entries reference actual assets, not hypothetical paths in examples.
+  fs.copyFileSync(path.resolve(__dirname, '../workflow/core/command-manifest.yaml'), path.join(clean, 'workflow/core/command-manifest.yaml'));
+  fs.writeFileSync(path.join(clean, 'package.json'), '{"scripts":{"verify:local":"node test.js"}}');
+  const agents = path.join(clean, 'AGENTS.md');
+  const claude = path.join(clean, 'CLAUDE.md');
+  fs.writeFileSync(agents, [
+    '- Use `$wf-02build` or `/wf-03test` and `pnpm run verify:local`.',
+    '- Read [the guide](workflow/core/runtime/verification.md#verify).',
+    '- Optional `.owk/project.json`, `docs/<name>.md`, [external](https://example.org/guide).',
+    '- Preserve the private inputs.',
+    '```sh', '`docs/example.md`', '```'
+  ].join('\n') + '\n');
+  fs.writeFileSync(claude, '@AGENTS.md\n');
+  assert.deepEqual(checkDocHygiene(clean).findings, []);
+  fs.appendFileSync(agents, '1. Preserve   the private inputs.\n- `docs/old.md` and `npm run removed` and `pnpm check:retired`\n- `$wf-99missing`\n');
+  fs.writeFileSync(claude, '@OLD.md\n- Preserve the private inputs.\n- See [old](./missing.md#section) and `/wf-retired`.\n');
+  const issues = checkDocHygiene(clean, { entriesOnly: true }).findings;
+  assert.deepEqual(issues.map(f => f.code).sort(), [
+    'DUPLICATE_ENTRY_RULE', 'DUPLICATE_ENTRY_RULE', 'MISSING_ENTRY_PATH', 'MISSING_ENTRY_PATH',
+    'MISSING_ENTRY_PATH', 'UNKNOWN_ENTRY_COMMAND', 'UNKNOWN_ENTRY_COMMAND', 'UNKNOWN_PACKAGE_SCRIPT', 'UNKNOWN_PACKAGE_SCRIPT'
+  ]);
+  assert.ok(issues.every(f => f.line > 0 && f.file && f.fix_hint));
+  assert.ok(!JSON.stringify(issues).includes('private inputs'));
+  console.log('Doc hygiene unit tests passed (workflow, installed entries and negative cases).');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

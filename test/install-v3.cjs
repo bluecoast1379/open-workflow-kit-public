@@ -94,6 +94,12 @@ test('Bug #16 & #8 回归：doctor 识别全部 8 平台入口且配置损坏时
   fs.rmSync(path.join(root, '.owk'), { recursive: true, force: true });
   const okRes = spawnSync(process.execPath, [path.join(root, 'workflow/bin/owk.cjs'), 'doctor', '--root', root], { encoding: 'utf8' });
   assert.equal(okRes.status, 0, okRes.stdout);
+
+  fs.appendFileSync(path.join(root, 'CLAUDE.md'), '- See [retired](docs/retired.md).\n');
+  const stale = spawnSync(process.execPath, [path.join(root, 'workflow/bin/owk.cjs'), 'doctor', '--root', root], { encoding: 'utf8' });
+  assert.equal(stale.status, 1);
+  assert.ok(JSON.parse(stale.stdout).findings.some(f =>
+    f.code === 'ENTRY_DOC_ERROR' && f.rule === 'MISSING_ENTRY_PATH' && f.path === 'CLAUDE.md' && f.line === 2));
 });
 
 test('Bug #13 回归：升级保留修改的 team-profile.yaml 后刷新基线，不反复堆叠 .agent-workflow-new-N', () => {
@@ -211,20 +217,51 @@ test('清理已停用工具和退役文件，保留受管理文件中的用户�
   assert.match(fs.readFileSync(edited, 'utf8'), /user note/);
 });
 
-test('AGENTS.md 按启用工具列出各自真实入口名', () => {
-  const read = (tools) => {
+test('常驻规则按启用工具压缩为一行入口，保留权限和验证边界', () => {
+  for (const tools of ['codex', 'claude', 'codex,claude,cursor,codebuddy,opencode']) {
     const root = temp();
     success(install(root, [], { tools }));
-    return fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
-  };
-  const codex = read('codex');
-  assert.match(codex, /`\$wf-00plan`：/);
-  assert.doesNotMatch(codex, /`\/wf-/);
-  const claude = read('claude');
-  assert.match(claude, /- `\/wf-00plan`：/);
-  assert.doesNotMatch(claude, /\$wf-00plan/);
-  const both = read('codex,claude');
-  assert.match(both, /- `\$wf-00plan`（Codex）\/ `\/wf-00plan`（其他工具）：/);
+    const text = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+    const prefix = tools === 'codex' ? ['$'] : tools === 'claude' ? ['/'] : ['$', '/'];
+    const manifest = require('../bin/command-manifest.cjs').loadCommandManifest(
+      path.join(root, 'workflow/core/command-manifest.yaml'));
+    assert.deepEqual(text.match(/[$/]wf-\w+/g), prefix.flatMap(p => manifest.commands.map(c => p + c.skill_slug)));
+    assert.equal(text.split('\n').filter(line => /[$/]wf-/.test(line)).length, 1);
+    assert.ok(Buffer.byteLength(text) < 1200);
+    assert.doesNotMatch(text, /workflow\/core\/commands\/|open-workflow-kit \d|TEMPLATE_AGENTS/);
+    for (const rule of ['只读', '不重复询问', '不外派', '不得伪造', '失效', '保留用户改动',
+      '提交、推送、合入生产和部署', '缺失时使用项目已有验证命令', '外部状态库', '凭据不入库']) {
+      assert.ok(text.includes(rule), rule);
+    }
+    assert.equal(fs.existsSync(path.join(root, 'CLAUDE.md')), tools.includes('claude'));
+  }
+});
+
+test('旧版双入口升级保留项目红线和 Claude 补充，按需加载模板约束', () => {
+  const root = temp();
+  const tools = 'codex,claude';
+  success(install(root, [], { tools }));
+  const registry = path.join(root, 'workflow/.open-workflow-kit-install.json');
+  const state = io.readJson(registry);
+  const extra = '\n## 项目约束\n\n- 禁止上传原始资料。\n';
+  for (const [name, old] of Object.entries({
+    'AGENTS.md': '# Agent Workflow\n\n## 入口\n\n- 旧版列表\n\n## 约束\n\n- 旧版正文\n',
+    'CLAUDE.md': '# Claude Code 工作流\n\n遵循根 AGENTS.md。\n'
+  })) {
+    const current = Buffer.from(old + extra);
+    fs.writeFileSync(path.join(root, name), current);
+    state.files[name] = merge.record(Buffer.from(old), current);
+  }
+  fs.writeFileSync(registry, JSON.stringify(state));
+  fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs/TEMPLATE_AGENTS.md'), '# 安全规则\n');
+  success(install(root, ['--upgrade'], { tools }));
+  const agents = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+  assert.ok(agents.endsWith(extra));
+  assert.match(agents, /docs\/TEMPLATE_AGENTS\.md.*安全.*禁止.*推广.*返佣.*回传/);
+  assert.doesNotMatch(agents, /旧版/);
+  assert.equal(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n' + extra);
+  assert.match(success(install(root, ['--upgrade'], { tools })).stdout, /\(0 actions\)/);
 });
 
 test('source_index 黄金分类回归与私密/噪声/符号链接全链路拦截（含 doctor 检测）', () => {

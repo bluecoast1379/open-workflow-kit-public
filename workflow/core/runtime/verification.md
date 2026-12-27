@@ -2,7 +2,7 @@
 
 验证以代码仓库内的测试、配置与真实应用行为为准，支持两类入口：
 
-1. **Zero-Config Fallback**：未配置 `.owk/project.json` 的仓库可直接传 `--cmd` 产出防篡改证据回执：
+1. **Zero-Config Fallback**：仅在缺少 `.owk/project.json` 时，先从仓库脚本、测试配置或 CI 选取适用的已有验证命令。需要回执时可用 `--cmd`。不能以缺少契约为由跳过验证，契约损坏或必检项失败时也不能用临时命令替代。以下示例适用于定义了 npm test 的项目。
    ```bash
    node workflow/bin/owk.cjs verify --root <项目> --cmd "npm test" --ticket T-101
    ```

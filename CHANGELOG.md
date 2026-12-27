@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 3.3.0 — 2026-12-27
+
+- 精简生成的 AGENTS.md，CLAUDE.md 直接引用同一份规则。保留项目约束，验收优先执行仓内测试和项目契约。
+- 安装诊断与适配器测试校验入口文件中的本地路径、工作流命令、包脚本和重复规则，给出文件及行号。
+- 明确授权的工作流升级可在干净且远端同步的开发或测试分支上独立运行，保留原有生产发布边界。
+
 - **新增 OpenCode 官方项目级适配器与无变化升级幂等优化（`opencode` & idempotent `--upgrade`）**：新增第 8 个官方项目级适配器 `opencode`（生成 `.opencode/commands/{skill_slug}.md` 并复用根 `AGENTS.md`，更新 `support-matrix.yaml`、`workflow-doctor.cjs`、一致性与烟测套件）；同时优化 `init-workspace.cjs --upgrade` 与 `install-transaction-core.cjs`，在生成物无实质变化时保留现有 `INSTALL_REPORT.md` 时间戳并跳过重写 `.open-workflow-kit-install.json` 与 `.open-workflow-kit-transaction.json`，避免重复升级在业务仓库制造无意义的未提交脏文件。
 - **模型中立与默认当前会话直行规范（`model-assignment.md` & `--allow-self-review`）**：新增 `workflow/core/guides/model-assignment.md` 并在 `wf-build.md`、`wf-test.md`、`execution-policy.md`、`runtime/review.md`、`guides/intent-review.md` 与 `bin/adapter-renderers.cjs` 中确立零写死模型名与默认当前会话直行原则（禁止在规则中预设写死具体模型名或绑定特定客户端；用户未显式指定其他模型/Agent 时，`plan`、`design`、`build`、`test` 默认直接由当前对话的模型和 Agent 连续完成，不暂停追问模型分工、不擅自跨模型/跨 Agent 外派，仅在用户显式指定其他模型时按指定分工或派审）；`owk.cjs review record` 协议层默认保持 `SELF_REVIEW_FORBIDDEN`（防止伪造异构审查），同时提供显式 `--allow-self-review` 参数（如实记录 `heterogeneous: false` 与 `self_review_authorized: true`，更新 `review-verdict.schema.json` 与正反例测试）供默认单会话自查通过 `review gate`。
 - **开发前建站模板选型与去推广门禁（`starter_templates`）**：新增 `workflow/core/guides/starter-templates.md`，并在 `wf-plan.md`、`wf-design.md`、`wf-build.md`、`wf-test.md`、`team-profile.template.yaml`、`bin/init-workspace.cjs` 与 `bin/adapter-renderers.cjs` 中接入新建站点开发前交互选型硬拦截、归档基座规范 `docs/TEMPLATE_AGENTS.md` 共存约束，以及剥离模板厂商页脚软链、返佣链接、预置宣传文章、后台远程回传与内置 Skills 强制保留归属提示词的去推广门禁。

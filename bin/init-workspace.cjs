@@ -22,7 +22,7 @@ const TOOL_ALIASES = {
   'open-code': 'opencode'
 };
 const GENERATED_BY = `open-workflow-kit ${readPackageVersion()}`;
-const { makeAgentsEntry, makeWorkflowSkill, makeWorkflowSkillMetadata, makeSlashCommand, makeCursorCommand, makeTraeCommand, makeCopilotPrompt, makeCodeBuddyCommand, makeOpenCodeCommand, makeKiroManualSteering, makeGenericInstructions, makeKiroRootSteering, makeCursorRule } = require('./adapter-renderers.cjs').createRenderers(readPackageVersion(), COMMANDS);
+const { makeAgentsEntry, makeClaudeEntry, makeWorkflowSkill, makeWorkflowSkillMetadata, makeSlashCommand, makeCursorCommand, makeTraeCommand, makeCopilotPrompt, makeCodeBuddyCommand, makeOpenCodeCommand, makeKiroManualSteering, makeGenericInstructions, makeKiroRootSteering, makeCursorRule } = require('./adapter-renderers.cjs').createRenderers(COMMANDS);
 
 const REQUIRED_SOURCES = [
   {
@@ -439,7 +439,9 @@ function buildInstallPlan(target, profile, options) {
 
   // AGENTS.md is the short tool-neutral entry and on-demand index.
   // Generate it regardless of selected tools so every adapter can point to it.
-  add('AGENTS.md', makeAgentsEntry(profile));
+  add('AGENTS.md', makeAgentsEntry(profile, {
+    hasTemplateGuide: fs.existsSync(path.join(target, 'docs/TEMPLATE_AGENTS.md'))
+  }));
   if (profile.enabledTools.includes('codex')) {
     // Codex 项目级机制是根 AGENTS.md（自动读取）与 .agents/skills/。
     // 项目级 .codex/prompts/ 不会被加载。
@@ -450,7 +452,7 @@ function buildInstallPlan(target, profile, options) {
     }
   }
   if (profile.enabledTools.includes('claude')) {
-    add('CLAUDE.md', makeGenericInstructions('Claude Code'));
+    add('CLAUDE.md', makeClaudeEntry());
     for (const command of COMMANDS) {
       add(`.claude/commands/${command.skill_slug}.md`, makeSlashCommand('Claude Code', command, '$ARGUMENTS'));
     }

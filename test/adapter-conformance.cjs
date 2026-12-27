@@ -82,6 +82,7 @@ function run() {
     runGeneratedCheck(target, 'check-command-manifest.cjs');
     runGeneratedCheck(target, 'check-capabilities.cjs');
     runGeneratedCheck(target, 'check-support-matrix.cjs');
+    runGeneratedCheck(target, 'check-doc-hygiene.cjs');
   }
 
   // 反例：入口数量检查必须真的覆盖 manifest，而不是只验证几个样例文件。
@@ -166,8 +167,15 @@ function validateAdapterRoot(target, tool, commandList = commands) {
     }
   }
 
-  const shared=fs.readFileSync(path.join(target,'AGENTS.md'),'utf8');
-  for(const ref of ['workflow/team-profile.yaml','workflow/core/runtime-guide.md','workflow/core/runtime/branches.md'])if(!shared.includes(ref))errors.push(`AGENTS.md 缺少共享资源路由 ${ref}`);
+  const shared = fs.readFileSync(path.join(target, 'AGENTS.md'), 'utf8');
+  for (const ref of ['workflow/core/command-manifest.yaml', 'workflow/team-profile.yaml',
+    'workflow/core/runtime-guide.md', 'workflow/core/runtime/branches.md']) {
+    if (!shared.includes(ref) || !isFile(target, ref)) errors.push(`AGENTS.md 共享路由无效 ${ref}`);
+  }
+  if (tool === 'claude' && isFile(target, 'CLAUDE.md') &&
+      fs.readFileSync(path.join(target, 'CLAUDE.md'), 'utf8') !== '@AGENTS.md\n') {
+    errors.push('CLAUDE.md 应直接引用 AGENTS.md');
+  }
   for (const command of commandList) {
     const core = `workflow/core/commands/${command.id}.md`;
     if (!isFile(target, core)) errors.push(`缺少 ${core}`);
@@ -211,9 +219,7 @@ function validateAdapterRoot(target, tool, commandList = commands) {
   if (fs.existsSync(path.join(target, '.trae/instructions.md'))) errors.push('不得保留旧 .trae/instructions.md');
   if (tool === 'trae' && fs.existsSync(path.join(target, '.trae-cn'))) errors.push('不得生成项目级 .trae-cn 镜像');
   if (tool === 'trae') {
-    const shared=fs.readFileSync(path.join(target,'AGENTS.md'),'utf8');
-  for(const ref of ['workflow/team-profile.yaml','workflow/core/runtime-guide.md','workflow/core/runtime/branches.md'])if(!shared.includes(ref))errors.push(`AGENTS.md 缺少共享资源路由 ${ref}`);
-  for (const command of commandList) {
+    for (const command of commandList) {
       if (fs.existsSync(path.join(target, `.trae/skills/${command.skill_slug}`))) {
         errors.push(`Trae 不得为 ${command.id} 重复生成阶段 Skill`);
       }
