@@ -6,6 +6,7 @@
 
 - 精简生成的 AGENTS.md，CLAUDE.md 直接引用同一份规则。保留项目约束，验收优先执行仓内测试和项目契约。
 - 安装诊断与适配器测试校验入口文件中的本地路径、工作流命令、包脚本和重复规则，给出文件及行号。
+- 生成共享文档索引时排除 Git 已忽略的本地产物，保留已跟踪文档，避免本机构建后反复产生升级差异。
 - 明确授权的工作流升级可在干净且远端同步的开发或测试分支上独立运行，保留原有生产发布边界。
 
 - **新增 OpenCode 官方项目级适配器与无变化升级幂等优化（`opencode` & idempotent `--upgrade`）**：新增第 8 个官方项目级适配器 `opencode`（生成 `.opencode/commands/{skill_slug}.md` 并复用根 `AGENTS.md`，更新 `support-matrix.yaml`、`workflow-doctor.cjs`、一致性与烟测套件）；同时优化 `init-workspace.cjs --upgrade` 与 `install-transaction-core.cjs`，在生成物无实质变化时保留现有 `INSTALL_REPORT.md` 时间戳并跳过重写 `.open-workflow-kit-install.json` 与 `.open-workflow-kit-transaction.json`，避免重复升级在业务仓库制造无意义的未提交脏文件。
