@@ -74,18 +74,19 @@ test('Bug #7 回归：team-profile.yaml 正确填充仓库 tech_stack，WORKSPAC
   assert.doesNotMatch(wsDoc, /local\/ 保存状态/);
 });
 
-test('Bug #16 & #8 回归：doctor 识别全部 7 平台入口且配置损坏时不崩溃', () => {
+test('Bug #16 & #8 回归：doctor 识别全部 8 平台入口且配置损坏时不崩溃', () => {
   const root = temp();
-  success(install(root, [], { tools: 'claude,cursor,copilot,codebuddy,kiro,trae' }));
+  success(install(root, [], { tools: 'claude,cursor,copilot,codebuddy,kiro,trae,opencode' }));
   // Write invalid .owk/project.json and invalid workflow/config.json to ensure doctor reports finding instead of crashing
   fs.mkdirSync(path.join(root, '.owk'), { recursive: true });
   fs.writeFileSync(path.join(root, '.owk/project.json'), '{ broken');
   const docRes = spawnSync(process.execPath, [path.join(root, 'workflow/bin/owk.cjs'), 'doctor', '--root', root], { encoding: 'utf8' });
   const parsed = JSON.parse(docRes.stdout);
-  assert.ok(parsed.entries.length >= 36, `expected >=36 entries across 6 non-codex tools, got ${parsed.entries.length}`);
+  assert.ok(parsed.entries.length >= 42, `expected >=42 entries across 7 non-codex tools, got ${parsed.entries.length}`);
   assert.ok(parsed.entries.some(e => e.tool === 'claude' && e.invocation === '/wf-02build'));
   assert.ok(parsed.entries.some(e => e.tool === 'cursor' && e.invocation === '/wf-02build'));
   assert.ok(parsed.entries.some(e => e.tool === 'trae' && e.invocation === '/wf-02build'));
+  assert.ok(parsed.entries.some(e => e.tool === 'opencode' && e.invocation === '/wf-02build'));
   assert.ok(parsed.findings.some(f => f.code === 'INVALID_PROJECT_CONTRACT'));
   assert.equal(docRes.status, 1);
 
@@ -303,6 +304,17 @@ test('source_index 黄金分类回归与私密/噪声/符号链接全链路拦�
   const report = JSON.parse(dirtyDoc.stdout);
   const sensFindings = report.findings.filter((f) => f.code === 'SENSITIVE_SOURCE_INDEX_PATH');
   assert.equal(sensFindings.length, 4, `expected 4 SENSITIVE_SOURCE_INDEX_PATH findings, got ${JSON.stringify(sensFindings)}`);
+});
+
+test('无实质变化重复 --upgrade 保持幂等（不刷新 INSTALL_REPORT 时间戳与事务文件）', () => {
+  const root = temp();
+  success(install(root, [], { tools: 'codex,claude,opencode' }));
+  // 首次 --upgrade 会将 INSTALL_REPORT 的「升级模式」从 否 更新为 是
+  success(install(root, ['--upgrade'], { tools: 'codex,claude,opencode' }));
+  const beforeManifest = io.manifest(root);
+  const second = success(install(root, ['--upgrade'], { tools: 'codex,claude,opencode' }));
+  assert.match(second.stdout, /\(0 actions\)/);
+  assert.deepEqual(io.manifest(root), beforeManifest);
 });
 
 let failed = 0;

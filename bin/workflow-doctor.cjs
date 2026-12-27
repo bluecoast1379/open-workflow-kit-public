@@ -11,7 +11,8 @@ const ENTRY_PATTERNS = [
   { tool: 'codebuddy', regex: /^\.codebuddy\/commands\/(wf-[^/]+)\.md$/, invoke: slug => `/${slug}` },
   { tool: 'kiro', regex: /^\.kiro\/steering\/(wf-[^/]+)\.md$/, invoke: slug => `/${slug}` },
   { tool: 'kiro-cli', regex: /^\.kiro\/skills\/(wf-[^/]+)\/SKILL\.md$/, invoke: slug => `/${slug}` },
-  { tool: 'trae', regex: /^\.trae\/commands\/(wf-[^/]+)\.md$/, invoke: slug => `/${slug}` }
+  { tool: 'trae', regex: /^\.trae\/commands\/(wf-[^/]+)\.md$/, invoke: slug => `/${slug}` },
+  { tool: 'opencode', regex: /^\.opencode\/commands\/(wf-[^/]+)\.md$/, invoke: slug => `/${slug}` }
 ];
 
 function inspect(root) {
@@ -203,7 +204,7 @@ function inspect(root) {
     entries,
     findings,
     host_discovery: 'unverified',
-    guidance: 'Codex 使用 Skill 选择器或 $wf-02build；Claude Code、Cursor、Copilot、CodeBuddy、Kiro、Trae 使用同名 /wf-02build。文件存在不代表客户端已加载；未出现时在安装目录新建聊天，必要时重启客户端。',
+    guidance: 'Codex 使用 Skill 选择器或 $wf-02build；Claude Code、Cursor、Copilot、CodeBuddy、Kiro、Trae、OpenCode 使用同名 /wf-02build。文件存在不代表客户端已加载；未出现时在安装目录新建聊天，必要时重启客户端。',
     exit_code: findings.some(f => blocking.includes(f.code)) ? 1 : 0
   };
 }

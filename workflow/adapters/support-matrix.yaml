@@ -1,7 +1,7 @@
 schema_version: "3.0"
-claim: "7 official project-level adapters; generated conformance is not real-tool certification"
-last_documentation_check: "2026-07-11"
-multi_tool_coexistence_note: "Codex requires shared .agents/skills; Cursor, Trae and other Agent Skills clients may also display those Skills beside their direct Commands. The kit removes tool-owned duplicate stage Skills but cannot hide an open-standard repo Skill from peer clients."
+claim: "8 official project-level adapters; generated conformance is not real-tool certification"
+last_documentation_check: "2026-12-27"
+multi_tool_coexistence_note: "Codex requires shared .agents/skills; Cursor, Trae, OpenCode and other Agent Skills clients may also display those Skills beside their direct Commands. The kit removes tool-owned duplicate stage Skills but cannot hide an open-standard repo Skill from peer clients."
 
 native_verification_requirements:
   - "official project-level discovery path"
@@ -148,6 +148,21 @@ tools:
     coexistence_note: "When Codex is also enabled, Codex .agents/skills entries may additionally appear in Trae's Skills group. The direct /{skill_slug} Command remains the canonical Trae entry."
     documentation_url: "https://docs.trae.ai/ide/skills"
     secondary_documentation_urls: ["https://www.trae.ai/changelog"]
+    official_path_status: "verified"
+    automated_conformance: "covered"
+    manual_acceptance: "required-per-release"
+    manual_acceptance_evidence: []
+    verification_status: "native_not_yet_manually_certified"
+  opencode:
+    support_level: "native"
+    invocation_style: "slash_fuzzy"
+    exact_command_id_slash: "supported"
+    discovery_surfaces: ["slash command menu"]
+    generated_entries: ["AGENTS.md", ".opencode/commands/{skill_slug}.md"]
+    command_entry_patterns: [".opencode/commands/{skill_slug}.md"]
+    coexistence_note: "When Codex is also enabled, Codex .agents/skills entries may additionally appear in OpenCode's Skills list. The direct /{skill_slug} Command remains the canonical OpenCode entry."
+    documentation_url: "https://opencode.ai/docs/commands/"
+    secondary_documentation_urls: ["https://opencode.ai/docs/rules/"]
     official_path_status: "verified"
     automated_conformance: "covered"
     manual_acceptance: "required-per-release"

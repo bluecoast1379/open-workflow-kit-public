@@ -35,6 +35,7 @@ function createRenderers(version, commands) {
     return `---\ndescription: ${quote(command.description)}\n---\n\n${body(command, undefined, true)}`;
   }
   function makeCodeBuddyCommand(command) { return makeSlashCommand('CodeBuddy', command, '$ARGUMENTS'); }
+  function makeOpenCodeCommand(command) { return `---\ndescription: ${quote(command.description)}\n---\n\n${body(command, '$ARGUMENTS', true)}`; }
   function makeKiroManualSteering(command) { return `---\ninclusion: manual\n---\n\n${body(command)}`; }
   function makeGenericInstructions(tool) {
     return `<!-- ${MARKER} -->\n\n# ${tool} 工作流\n\n遵循根 AGENTS.md，按用户意图选择六个 workflow/core/commands 入口。只读取当前任务所需上下文；明确实施请求可连续完成实现和验证，只读请求保持只读。\n`;
@@ -44,7 +45,7 @@ function createRenderers(version, commands) {
   return {
     makeAgentsEntry, makeWorkflowSkill, makeWorkflowSkillMetadata, makeSlashCommand,
     makeCursorCommand, makeTraeCommand, makeCopilotPrompt, makeCodeBuddyCommand,
-    makeKiroManualSteering, makeGenericInstructions, makeKiroRootSteering, makeCursorRule
+    makeOpenCodeCommand, makeKiroManualSteering, makeGenericInstructions, makeKiroRootSteering, makeCursorRule
   };
 }
 

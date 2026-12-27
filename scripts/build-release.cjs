@@ -45,7 +45,7 @@ fs.mkdirSync(target, { recursive: true });
 console.log('Installing tarball and validating generated workspace...');
 runNpm(['install', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', tarball]);
 const installed = path.join(prefix, 'node_modules', pkg.name);
-run(process.execPath, [path.join(installed, 'bin/init-workspace.cjs'), '--target', target, '--tools', 'codex,claude,cursor,copilot,codebuddy,kiro,trae', '--yes']);
+run(process.execPath, [path.join(installed, 'bin/init-workspace.cjs'), '--target', target, '--tools', 'codex,claude,cursor,copilot,codebuddy,kiro,trae,opencode', '--yes']);
 for (const check of ['check-command-manifest', 'check-capabilities', 'check-architecture', 'check-schemas', 'check-support-matrix', 'check-markdown-links']) {
   run(process.execPath, [path.join(target, 'workflow/bin', `${check}.cjs`), '--root', target]);
 }

@@ -6,9 +6,9 @@
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
 > 像 [pstack](https://github.com/cursor/plugins/tree/main/pstack) 这样的技能包教 Agent **怎么思考、设计和验收**；  
-> **Open Workflow Kit** 是压在下面的零依赖、**零模型调用**纯协议底座——把 **Worktree 隔离、实测证据回执、写审分离门禁、密钥扫描与教训硬化** 变成跨 7 个编码工具的确定性约束。
+> **Open Workflow Kit** 是压在下面的零依赖、**零模型调用**纯协议底座——把 **Worktree 隔离、实测证据回执、写审分离门禁、密钥扫描与教训硬化** 变成跨 8 个编码工具的确定性约束。
 
-Node.js ≥ 18，零运行时第三方依赖，**绝不调用模型 API**，提供 Codex、Claude Code、Cursor、GitHub Copilot、CodeBuddy、Kiro 与 Trae 七个官方项目级适配。
+Node.js ≥ 18，零运行时第三方依赖，**绝不调用模型 API**，提供 Codex、Claude Code、Cursor、GitHub Copilot、CodeBuddy、Kiro、Trae 与 OpenCode 八个官方项目级适配。
 
 ---
 
@@ -121,9 +121,9 @@ OWK 与控制面解耦；外部编排器或人工可以用 [`workflow/core/schem
 | `/wf-02build` | 开发实现 | 托管 Worktree 隔离开发（`owk worktree`）与分支提交同步 |
 | `/wf-03test` | 验证审查 | 真实产物实测（`owk verify`）+ 异构对抗审查门禁（`owk review`） |
 | `/wf-04deploy` | 发布交付 | 三层密钥门禁（`owk secret-scan`）、多组件顺序发布与烟测收敛 |
-| `/wf-05maintain` | 教训硬化与治理 | 缺陷池聚合硬化（`owk harden`）、Worktree 回收与 7 平台 `doctor` |
+| `/wf-05maintain` | 教训硬化与治理 | 缺陷池聚合硬化（`owk harden`）、Worktree 回收与 8 平台 `doctor` |
 
-Codex 使用 `$wf-00plan` … `$wf-05maintain`，Claude Code / Cursor / Copilot / CodeBuddy / Kiro / Trae 使用 `/wf-00plan` … `/wf-05maintain`。
+Codex 使用 `$wf-00plan` … `$wf-05maintain`，Claude Code / Cursor / Copilot / CodeBuddy / Kiro / Trae / OpenCode 使用 `/wf-00plan` … `/wf-05maintain`。
 
 ---
 
@@ -186,7 +186,7 @@ node workflow/bin/owk.cjs smoke status --root /path/to/repo --env production
 ```
 
 完整内部 CLI 路由见 [workflow/core/runtime-guide.md](workflow/core/runtime-guide.md)。  
-7 个平台的自动生成一致性与真实客户端人工认证保持分离，详见 [支持矩阵](workflow/adapters/support-matrix.yaml) 与 [发布检查单](docs/release-checklist.md)。
+8 个平台的自动生成一致性与真实客户端人工认证保持分离，详见 [支持矩阵](workflow/adapters/support-matrix.yaml) 与 [发布检查单](docs/release-checklist.md)。
 
 ---
 

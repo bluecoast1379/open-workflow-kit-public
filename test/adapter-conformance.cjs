@@ -59,6 +59,11 @@ const toolSpecs = {
     staticEntries: ['AGENTS.md'],
     commandEntries: (command) => [`.trae/commands/${command.skill_slug}.md`],
     primaryEntry: (command) => `.trae/commands/${command.skill_slug}.md`
+  },
+  opencode: {
+    staticEntries: ['AGENTS.md'],
+    commandEntries: (command) => [`.opencode/commands/${command.skill_slug}.md`],
+    primaryEntry: (command) => `.opencode/commands/${command.skill_slug}.md`
   }
 };
 
@@ -90,7 +95,7 @@ function run() {
 
   verifyManagedCleanup();
 
-  console.log(`Adapter conformance passed: 7 tools × ${commands.length} manifest commands; negative case covered.`);
+  console.log(`Adapter conformance passed: 8 tools × ${commands.length} manifest commands; negative case covered.`);
 }
 
 function verifyManagedCleanup() {
