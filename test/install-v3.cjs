@@ -306,10 +306,12 @@ test('source_index 黄金分类回归与私密/噪声/符号链接全链路拦�
   assert.equal(sensFindings.length, 4, `expected 4 SENSITIVE_SOURCE_INDEX_PATH findings, got ${JSON.stringify(sensFindings)}`);
 });
 
-test('无实质变化重复 --upgrade 保持幂等（不刷新 INSTALL_REPORT 时间戳与事务文件）', () => {
+test('无实质变化重复 --upgrade 保持幂等（含用户自定义 AGENTS/team-profile 时也不刷新时间戳与事务文件）', () => {
   const root = temp();
   success(install(root, [], { tools: 'codex,claude,opencode' }));
-  // 首次 --upgrade 会将 INSTALL_REPORT 的「升级模式」从 否 更新为 是
+  fs.appendFileSync(path.join(root, 'AGENTS.md'), '\n## 项目特定约束\n\n- 保留业务补充。\n');
+  fs.appendFileSync(path.join(root, 'workflow/team-profile.yaml'), '\n# 保留团队自定义补充\n');
+  // 首次 --upgrade 会将 INSTALL_REPORT 的「升级模式」从 否 更新为 是，并登记用户修改基线
   success(install(root, ['--upgrade'], { tools: 'codex,claude,opencode' }));
   const beforeManifest = io.manifest(root);
   const second = success(install(root, ['--upgrade'], { tools: 'codex,claude,opencode' }));
