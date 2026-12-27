@@ -1,6 +1,6 @@
 # Adapters
 
-Adapters 是从同一套 workflow core、`command-manifest.yaml` 和 `team-profile.yaml` 生成的工具特定薄入口。目标不是让七个平台长得完全一样，而是让用户都能从各自官方的项目级发现入口模糊找到同一条命令，并最终执行同一个 core contract。
+Adapters 是从同一套 workflow core、`command-manifest.yaml` 和 `team-profile.yaml` 生成的工具特定薄入口。目标不是让八个平台长得完全一样，而是让用户都能从各自官方的项目级发现入口模糊找到同一条命令，并最终执行同一个 core contract。
 
 它们只负责：
 
@@ -19,9 +19,9 @@ Adapters 是从同一套 workflow core、`command-manifest.yaml` 和 `team-profi
 
 ## 支持口径
 
-当前为 7 个官方项目级 adapter：Codex、Claude Code、Cursor、GitHub Copilot、CodeBuddy、Kiro、Trae。
+当前为 8 个官方项目级 adapter：Codex、Claude Code、Cursor、GitHub Copilot、CodeBuddy、Kiro、Trae、OpenCode。
 
-“官方项目级 adapter”只表示项目路径和发现机制有官方依据，不表示当前发布版本已经在真实工具中认证。发布前，七个平台都必须保持 `native_not_yet_manually_certified`；只有完成 kit 仓库中的 `docs/adapter-manual-acceptance.md` 并回填当前版本证据后，才能标记 `native_verified`。
+“官方项目级 adapter”只表示项目路径和发现机制有官方依据，不表示当前发布版本已经在真实工具中认证。发布前，八个平台都必须保持 `native_not_yet_manually_certified`；只有完成 kit 仓库中的 `docs/adapter-manual-acceptance.md` 并回填当前版本证据后，才能标记 `native_verified`。
 
 | 工具           | 主要发现方式                                                 | Manifest 命令入口                        |
 | -------------- | ------------------------------------------------------------ | ---------------------------------------- |
@@ -33,10 +33,11 @@ Adapters 是从同一套 workflow core、`command-manifest.yaml` 和 `team-profi
 | Kiro IDE       | `inclusion: manual` steering 出现在 `/` 菜单                 | `.kiro/steering/{skill_slug}.md`         |
 | Kiro CLI       | workspace Skill 自动成为 slash command                       | `.kiro/skills/{skill_slug}/SKILL.md`     |
 | Trae / Trae CN | Settings > Skills & Commands；`/` command panel              | `.trae/commands/{skill_slug}.md`         |
+| OpenCode       | `/` 命令模糊选择                                             | `.opencode/commands/{skill_slug}.md`     |
 
-GitHub Copilot Prompt Files 仍可能受 IDE、版本或预览开关影响，因此它的 `invocation_style` 是 `prompt_fuzzy`。Codex 是 `skill_picker_fuzzy`：Desktop 可在 `/` 面板选择 Skill，但不支持项目级字面 `/wf-00plan` 命令；CLI/IDE 使用 `/skills` 或 `$skill`。Kiro IDE 与 CLI 是两条不同的官方发现路径，必须分别验收。Trae CN 的项目命令与国际版一样读取 `.trae/commands/`。Cursor 和 Trae 也扫描开放标准 `.agents/skills/`，因此与 Codex 共存时可能在 Skills 分组额外显示 Codex Skill；不能把这一跨客户端可见性误写成 Trae/Cursor 自己重复生成。
+GitHub Copilot Prompt Files 仍可能受 IDE、版本或预览开关影响，因此它的 `invocation_style` 是 `prompt_fuzzy`。Codex 是 `skill_picker_fuzzy`：Desktop 可在 `/` 面板选择 Skill，但不支持项目级字面 `/wf-00plan` 命令；CLI/IDE 使用 `/skills` 或 `$skill`。Kiro IDE 与 CLI 是两条不同的官方发现路径，必须分别验收。Trae CN 的项目命令与国际版一样读取 `.trae/commands/`。Cursor、Trae 和 OpenCode 也扫描开放标准 `.agents/skills/`，因此与 Codex 共存时可能在 Skills 分组额外显示 Codex Skill；不能把这一跨客户端可见性误写成 Trae/Cursor/OpenCode 自己重复生成。
 
-官方路径依据：Codex 的 [Build skills](https://learn.chatgpt.com/docs/build-skills) 与 [Slash commands](https://learn.chatgpt.com/docs/reference/slash-commands) 说明 enabled Skills 会进入 slash 列表；Kiro 的 [Slash commands](https://kiro.dev/docs/chat/slash-commands/) 与 [Steering](https://kiro.dev/docs/steering/) 说明 `inclusion: manual` steering 会进入 `/` 菜单，[Kiro CLI slash commands](https://kiro.dev/docs/cli/reference/slash-commands/) 说明 `.kiro/skills/` Skill 会自动成为 slash command；Trae 的 [Skills](https://docs.trae.ai/ide/skills) 与 [Changelog](https://www.trae.ai/changelog) 记录项目级 Skills、Skills & Commands 和 `.trae/commands/`。
+官方路径依据：Codex 的 [Build skills](https://learn.chatgpt.com/docs/build-skills) 与 [Slash commands](https://learn.chatgpt.com/docs/reference/slash-commands) 说明 enabled Skills 会进入 slash 列表；Kiro 的 [Slash commands](https://kiro.dev/docs/chat/slash-commands/) 与 [Steering](https://kiro.dev/docs/steering/) 说明 `inclusion: manual` steering 会进入 `/` 菜单，[Kiro CLI slash commands](https://kiro.dev/docs/cli/reference/slash-commands/) 说明 `.kiro/skills/` Skill 会自动成为 slash command；Trae 的 [Skills](https://docs.trae.ai/ide/skills) 与 [Changelog](https://www.trae.ai/changelog) 记录项目级 Skills、Skills & Commands 和 `.trae/commands/`；OpenCode 的 [Commands](https://opencode.ai/docs/commands/) 与 [Rules](https://opencode.ai/docs/rules/) 说明根 `AGENTS.md` 与 `.opencode/commands/` 项目命令发现路径。
 
 ## 单一事实源
 
@@ -51,6 +52,7 @@ GitHub Copilot Prompt Files 仍可能受 IDE、版本或预览开关影响，因
 - CodeBuddy：根 `AGENTS.md`、项目规则和每命令 `.codebuddy/commands/`；不声明宽泛 `allowed-tools`。
 - Kiro：始终 steering、每命令 manual steering、每命令 CLI Skill。
 - Trae：根 `AGENTS.md` 和每命令 `.trae/commands/`；不生成重复阶段 Skill 或 `.trae-cn/` 项目镜像。
+- OpenCode：根 `AGENTS.md` 和每命令 `.opencode/commands/`。
 
 ## 自动一致性与人工验收
 

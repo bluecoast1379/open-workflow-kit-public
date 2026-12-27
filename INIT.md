@@ -16,7 +16,7 @@ node bin/init-workspace.cjs --target ../my-workspace --tools codex --yes
 | 参数                       | 作用                                                                 |
 | -------------------------- | -------------------------------------------------------------------- |
 | `--target <dir>`           | 工作区根目录                                                         |
-| `--tools codex,claude,...` | 选择工具；支持 codex、claude、cursor、copilot、codebuddy、kiro、trae |
+| `--tools codex,claude,...` | 选择工具；支持 codex、claude、cursor、copilot、codebuddy、kiro、trae、opencode |
 | `--yes, -y`                | 非交互安装                                                           |
 | `--upgrade`                | 更新本架构的已有安装，并清理不再生成且未修改的受管理文件             |
 | `--dry-run`                | 只读预览，包括未完成事务的待恢复提示                                 |

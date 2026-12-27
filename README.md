@@ -6,9 +6,9 @@
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
 > Skills like [pstack](https://github.com/cursor/plugins/tree/main/pstack) teach coding agents **how to think, design, and verify**.  
-> **Open Workflow Kit** is the zero-dependency, **model-free** protocol underneath — making **worktree isolation, verification receipts, heterogeneous review separation, secret gates, and lesson hardening** deterministic across 7 coding tools.
+> **Open Workflow Kit** is the zero-dependency, **model-free** protocol underneath — making **worktree isolation, verification receipts, heterogeneous review separation, secret gates, and lesson hardening** deterministic across 8 coding tools.
 
-Node.js ≥ 18. Zero runtime third-party dependencies. **No LLM API calls.** Official project-level adapters for Codex, Claude Code, Cursor, GitHub Copilot, CodeBuddy, Kiro, and Trae.
+Node.js ≥ 18. Zero runtime third-party dependencies. **No LLM API calls.** Official project-level adapters for Codex, Claude Code, Cursor, GitHub Copilot, CodeBuddy, Kiro, Trae, and OpenCode.
 
 ---
 
@@ -121,9 +121,9 @@ OWK is orchestrator-agnostic. External schedulers or humans can hand off work us
 | `/wf-02build` | Build | Managed worktree isolation (`owk worktree`) and branch commit/sync |
 | `/wf-03test` | Verify & Review | Real-artifact verification (`owk verify`) + heterogeneous review gate (`owk review`) |
 | `/wf-04deploy` | Deploy | 3-layer secret scan (`owk secret-scan`), ordered multi-step release, smoke convergence |
-| `/wf-05maintain` | Maintain | Incident aggregation & hardening (`owk harden`), worktree pruning, 7-tool `doctor` |
+| `/wf-05maintain` | Maintain | Incident aggregation & hardening (`owk harden`), worktree pruning, 8-tool `doctor` |
 
-Use `$wf-00plan` … `$wf-05maintain` in Codex, and `/wf-00plan` … `/wf-05maintain` in Claude Code, Cursor, Copilot, CodeBuddy, Kiro, and Trae.
+Use `$wf-00plan` … `$wf-05maintain` in Codex, and `/wf-00plan` … `/wf-05maintain` in Claude Code, Cursor, Copilot, CodeBuddy, Kiro, Trae, and OpenCode.
 
 ---
 

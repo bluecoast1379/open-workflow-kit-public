@@ -203,6 +203,7 @@ try {
       '.kiro/',
       '.trae/',
       '.codebuddy/',
+      '.opencode/',
       '!!workflow/local/'
     ];
     const repo = path.join(tmp, 'pkg-files-bypasses');
