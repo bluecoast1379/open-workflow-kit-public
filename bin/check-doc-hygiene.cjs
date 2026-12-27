@@ -47,6 +47,68 @@ function walkMarkdown(dir, out = []) {
   return out;
 }
 
+// Restrict project checks to the two entry files. Templates contain illustrative paths.
+function entryChecker(root, findings) {
+  const manifest = path.join(root, 'workflow/core/command-manifest.yaml');
+  const slugs = fs.existsSync(manifest)
+    ? new Set(require('./command-manifest.cjs').loadCommandManifest(manifest).commands.map(c => c.skill_slug))
+    : null;
+  const seen = new Map();
+  let scripts;
+  function checkPath(raw, report) {
+    const ref = raw.split(/[?#]/)[0];
+    if (!ref || /^(?:[a-z]+:|\/|~)/i.test(ref) || /[<>{}*$]/.test(ref)) return;
+    let local;
+    try { local = decodeURIComponent(ref); } catch { return; }
+    const rel = path.relative(root, path.resolve(root, local));
+    if (rel.split(path.sep)[0] === '..' || path.isAbsolute(rel)) return;
+    if (!fs.existsSync(path.join(root, rel))) {
+      report('MISSING_ENTRY_PATH', ref, 'Update the local reference or remove the obsolete instruction.');
+    }
+  }
+  return function checkEntry(file, lines) {
+    let fence = '';
+    for (const [i, raw] of lines.entries()) {
+      const line = raw.trim();
+      const marker = line.match(/^(```+|~~~+)/);
+      if (marker) {
+        if (!fence) fence = marker[1];
+        else if (marker[1].startsWith(fence)) fence = '';
+        continue;
+      }
+      if (fence || !line || /^(?:#|<!--|>|\|)/.test(line)) continue;
+      const report = (code, match, fix_hint) => findings.push({ code, file, line: i + 1, match, fix_hint });
+      const rule = line.replace(/^(?:[-*+]|\d+[.)])\s+/, '').replace(/\s+/g, ' ');
+      if (rule.length >= 12) {
+        const first = seen.get(rule);
+        if (first) report('DUPLICATE_ENTRY_RULE', first, 'Keep the rule once and reference the first location.');
+        else seen.set(rule, file + ':' + (i + 1));
+      }
+      const imported = line.match(/^@(\S+\.md)$/);
+      if (imported) checkPath(imported[1], report);
+      for (const m of line.matchAll(/\]\(([^\s)]+)(?:\s+"[^"]*")?\)/g)) checkPath(m[1], report);
+      for (const [, ref] of line.matchAll(/`([^`\s]+)`/g)) {
+        if (/^(?:\.\/)?(?:workflow|docs|src|apps|packages|scripts|\.agents)\/.+\.\w+(?:#.*)?$/.test(ref)) {
+          checkPath(ref, report);
+        }
+      }
+      if (slugs) {
+        for (const [, slug] of line.matchAll(/(?:^|[^\w./-])[$/](wf-[a-z0-9-]+)\b/g)) {
+          if (!slugs.has(slug)) report('UNKNOWN_ENTRY_COMMAND', slug, 'Use a skill_slug from workflow/core/command-manifest.yaml.');
+        }
+      }
+      for (const [, name] of line.matchAll(/`(?:(?:npm|pnpm|yarn)\s+run\s+|pnpm\s+(?=[\w.-]+:))([\w][\w:.-]*)(?=`|\s)/g)) {
+        const pkg = path.join(root, 'package.json');
+        if (!fs.existsSync(pkg)) continue;
+        scripts ??= JSON.parse(fs.readFileSync(pkg, 'utf8')).scripts || {};
+        if (!Object.prototype.hasOwnProperty.call(scripts, name)) {
+          report('UNKNOWN_PACKAGE_SCRIPT', name, 'Use a script defined in the root package.json.');
+        }
+      }
+    }
+  };
+}
+
 function checkDocHygiene(root, options = {}) {
   const findings = [];
   const owkFile = fs.existsSync(path.join(root, 'bin/owk.cjs'))
@@ -54,7 +116,8 @@ function checkDocHygiene(root, options = {}) {
     : path.join(root, 'workflow/bin/owk.cjs');
   const validCommands = fs.existsSync(owkFile) ? extractOwkCommands(owkFile) : null;
 
-  const scanDirs = [
+  const checkEntry = entryChecker(root, findings);
+  const scanDirs = options.entriesOnly ? [] : [
     path.join(root, 'workflow/core'),
     path.join(root, 'workflow/adapters')
   ];
@@ -69,6 +132,8 @@ function checkDocHygiene(root, options = {}) {
     const rel = path.relative(root, file).split(path.sep).join('/');
     const text = fs.readFileSync(file, 'utf8');
     const lines = text.split(/\r?\n/);
+
+    if (rel === 'AGENTS.md' || rel === 'CLAUDE.md') checkEntry(rel, lines);
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
@@ -156,6 +221,7 @@ function checkDocHygiene(root, options = {}) {
 if (require.main === module) {
   const args = process.argv.slice(2);
   let root = path.resolve(__dirname, '..');
+  if (fs.existsSync(path.join(root, 'core/command-manifest.yaml'))) root = path.dirname(root);
   const idx = args.indexOf('--root');
   if (idx !== -1 && args[idx + 1]) root = path.resolve(args[idx + 1]);
   const res = checkDocHygiene(root);

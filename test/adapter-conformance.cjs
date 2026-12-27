@@ -82,6 +82,7 @@ function run() {
     runGeneratedCheck(target, 'check-command-manifest.cjs');
     runGeneratedCheck(target, 'check-capabilities.cjs');
     runGeneratedCheck(target, 'check-support-matrix.cjs');
+    runGeneratedCheck(target, 'check-doc-hygiene.cjs');
   }
 
   // 反例：入口数量检查必须真的覆盖 manifest，而不是只验证几个样例文件。

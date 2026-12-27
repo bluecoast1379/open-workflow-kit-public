@@ -94,6 +94,12 @@ test('Bug #16 & #8 回归：doctor 识别全部 8 平台入口且配置损坏时
   fs.rmSync(path.join(root, '.owk'), { recursive: true, force: true });
   const okRes = spawnSync(process.execPath, [path.join(root, 'workflow/bin/owk.cjs'), 'doctor', '--root', root], { encoding: 'utf8' });
   assert.equal(okRes.status, 0, okRes.stdout);
+
+  fs.appendFileSync(path.join(root, 'CLAUDE.md'), '- See [retired](docs/retired.md).\n');
+  const stale = spawnSync(process.execPath, [path.join(root, 'workflow/bin/owk.cjs'), 'doctor', '--root', root], { encoding: 'utf8' });
+  assert.equal(stale.status, 1);
+  assert.ok(JSON.parse(stale.stdout).findings.some(f =>
+    f.code === 'ENTRY_DOC_ERROR' && f.rule === 'MISSING_ENTRY_PATH' && f.path === 'CLAUDE.md' && f.line === 2));
 });
 
 test('Bug #13 回归：升级保留修改的 team-profile.yaml 后刷新基线，不反复堆叠 .agent-workflow-new-N', () => {
