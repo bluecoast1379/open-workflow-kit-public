@@ -357,20 +357,22 @@ test('04 部署后自动安全回收 Worktree：同步/异步收敛生效、保�
     const depPartialA = await release.deploy(repo, { force: true });
     assert.notEqual(depPartialA.delivery_status, 'deployed');
     assert.equal(depPartialA.worktree_cleanup, null);
-    const recGitPruneErr = release.reconcilePostVerify(
-      p,
-      'post_deploy',
-      { passed: true, exit_code: 0, checks: [{ check_id: 'post-ui', status: 'pass', run_id: 'vr-partial-a' }] },
-      {
-        execRoot: repo,
-        runGit: (cwd, args) => {
-          if (args[0] === 'worktree' && args[1] === 'prune') {
-            return { status: 128, stdout: '', stderr: 'fatal: simulated deploy git prune failure' };
-          }
-          return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+    const completeHost = async (options = {}) => {
+      const begun = await verify.begin(repo, 'post-ui');
+      const result = await verify.record(repo, begun.run_id, {
+        status: 'pass', summary: 'fixture verified', tool: 'chrome-devtools-mcp',
+        assertions: [{ id: 'ok', passed: true }], artifacts: ['.owk/project.json']
+      }, options);
+      return result.release_reconciled;
+    };
+    const recGitPruneErr = await completeHost({
+      runGit: (cwd, args) => {
+        if (args[0] === 'worktree' && args[1] === 'prune') {
+          return { status: 128, stdout: '', stderr: 'fatal: simulated deploy git prune failure' };
         }
+        return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
       }
-    );
+    });
     assert.equal(recGitPruneErr.delivery_status, 'deployed');
     assert.equal(recGitPruneErr.worktree_cleanup.status, 'error');
     assert.equal(recGitPruneErr.worktree_cleanup.git_prune_skipped, false);
@@ -395,12 +397,7 @@ test('04 部署后自动安全回收 Worktree：同步/异步收敛生效、保�
         }
         return origRenameSync.call(fs, from, to);
       };
-      recWriteErr = release.reconcilePostVerify(
-        p,
-        'post_deploy',
-        { passed: true, exit_code: 0, checks: [{ check_id: 'post-ui', status: 'pass', run_id: 'vr-partial-b' }] },
-        { execRoot: repo }
-      );
+      recWriteErr = await completeHost();
     } finally {
       fs.renameSync = origRenameSync;
     }
