@@ -117,7 +117,7 @@ function acceptance() {
   assert.ok(gate.blockers.some(b => b.code === 'REVIEW_EVIDENCE_STALE'));
   assert.equal(git('status', '--porcelain'), '');
   fs.unlinkSync(path.join(repo, '.owk/project.json'));
-  cli(['verify', '--cmd', 'node app.cjs']);
+  cli(['verify', '--cmd', 'node ./app.cjs && node ./app.cjs']);
   assert.equal(cli(['verify', 'status']).passed, true);
   fs.appendFileSync(app, '\n');
   assert.equal(cli(['verify', 'status']).passed, false);
