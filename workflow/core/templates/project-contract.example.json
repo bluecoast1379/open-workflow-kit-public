@@ -3,6 +3,18 @@
   "project": "sample-service",
   "verify": {
     "env_keys": ["NODE_ENV"],
+    "journeys": [{
+      "id": "save-draft",
+      "goal": "保存草稿并重新打开",
+      "paths": [".owk/verify/README.md"],
+      "launch": "在隔离数据目录启动测试应用并记录进程号",
+      "ready": "确认测试账户和新建草稿按钮可用",
+      "steps": ["输入本轮唯一标题并保存", "刷新并重新打开该草稿"],
+      "expected": "仅出现一条同名记录，内容与输入一致",
+      "evidence": "保存刷新后的可见文本断言和脱敏截图",
+      "cleanup": "删除本轮草稿并关闭本轮启动的进程",
+      "checks": ["browser-e2e"]
+    }],
     "checks": [
       {
         "id": "typecheck-and-unit",

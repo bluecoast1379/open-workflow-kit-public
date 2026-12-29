@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://open-workflow-kit.local/schemas/review-verdict.schema.json",
-  "title": "OWK v3 Heterogeneous Review Verdict",
+  "title": "OWK v3 Review Verdict",
   "type": "object",
   "required": [
     "schema_version",
@@ -43,10 +43,45 @@
     "verdict": { "enum": ["approved", "changes_requested"] },
     "open_important_count": { "type": "integer", "minimum": 0 },
     "summary": { "type": "string", "minLength": 1 },
-    "blast_radius": { "type": "array" },
+    "high_risk": { "type": "boolean" },
+    "blast_radius_scope": { "type": "string" },
+    "blast_radius": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["caller", "verified_fact"],
+        "properties": {
+          "caller": { "type": "string", "minLength": 1 },
+          "verified_fact": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "findings": { "type": "array" },
     "recorded_at": { "type": "string", "format": "date-time" }
   },
+  "allOf": [{
+    "if": {
+      "required": ["high_risk", "verdict"],
+      "properties": { "high_risk": { "const": true }, "verdict": { "const": "approved" } }
+    },
+    "then": {
+      "properties": {
+        "blast_radius_scope": { "not": { "const": "isolated_leaf" } },
+        "blast_radius": {
+          "minItems": 1,
+          "items": {
+            "required": ["safety_assumption", "counterexample", "evidence_ref", "evidence_sha256"],
+            "properties": {
+              "safety_assumption": { "type": "string", "pattern": "\\S" },
+              "counterexample": { "type": "string", "pattern": "\\S" },
+              "evidence_ref": { "type": "string", "pattern": "\\S" },
+              "evidence_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          }
+        }
+      }
+    }
+  }],
   "if": {
     "properties": { "heterogeneous": { "const": false } },
     "required": ["heterogeneous"]

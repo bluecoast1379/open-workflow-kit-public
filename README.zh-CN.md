@@ -21,7 +21,7 @@ OWK 不替代技能包，两者处在不同层、可以直接叠加使用：
 | **所在层** | 模型认知层（剧本、原则、提示习惯） | 确定性执行协议层（退出码、JSON Schema、哈希校验） |
 | **运行时与模型** | 绑定宿主，调用模型 | 零依赖、**零模型调用**、与编排器解耦 |
 | **验证方式** | 教 Agent 像用户一样跑真实应用 | 不可变回执 + `.gitignore` 过滤快照 + 跨 Agent 去噪复用 |
-| **代码审查** | 多模型对抗审查提示词 | 硬门禁校验 `author !== reviewer`、绑定 `HEAD` 与 `blast_radius` |
+| **代码审查** | 多模型对抗审查提示词 | 如实记录审查身份，绑定 `HEAD` 与 `blast_radius` 证据 |
 | **反复踩坑** | 引导把教训写成 lint | 强制四级梯子与 `prove-red` 先红后绿，硬拦直改 `prod`/`main` |
 | **并行隔离** | 建议分 worktree | 托管外部 worktree、候选树校验、Fail-Closed 安全回收 |
 
@@ -53,9 +53,11 @@ OWK 不替代技能包，两者处在不同层、可以直接叠加使用：
 }
 ```
 
-### 2. 硬性写审分离（`owk.cjs review record` / `gate`）
+### 2. 审查身份与证据（`owk.cjs review record` / `gate`）
 
-同一 Agent 且同一模型自审会直接被拒绝（`SELF_REVIEW_FORBIDDEN`）；放行门禁退出码 `0` 必须同时满足「实测通过」与「当前快照的异构审查通过」。
+默认由当前会话自查，登记回执时显式传 `--allow-self-review`。不传时 CLI 拒绝相同身份（`SELF_REVIEW_FORBIDDEN`）。要求异构审查时在 record 和 gate 均传 `--require-heterogeneous`。放行需要当前快照实测通过、审查身份符合要求、结论通过且证据仍然有效。
+
+用 [用户路径](workflow/core/runtime/verification.md) 将操作和可见结果绑定到必检项。[高风险审查](workflow/core/runtime/review.md) 核对安全假设、反例和证据摘要。[检查点与 PR 跟踪](workflow/core/runtime/worktrees.md) 支持中断后核对进度，防止重复写入。
 
 ```json
 {
@@ -119,7 +121,7 @@ OWK 与控制面解耦；外部编排器或人工可以用 [`workflow/core/schem
 | `/wf-00plan` | 需求规划 | 边界收敛、决策锁定（Q1–Qn）、可失败验收条件、可选 `task-brief` |
 | `/wf-01design` | 方案设计 | 架构/接口/页面方案、按需起草 `.owk/project.json` |
 | `/wf-02build` | 开发实现 | 托管 Worktree 隔离开发（`owk worktree`）与分支提交同步 |
-| `/wf-03test` | 验证审查 | 真实产物实测（`owk verify`）+ 异构对抗审查门禁（`owk review`） |
+| `/wf-03test` | 验证审查 | 真实产物实测（`owk verify`） + 审查门禁（`owk review`） |
 | `/wf-04deploy` | 发布交付 | 三层密钥门禁（`owk secret-scan`）、多组件顺序发布与烟测收敛 |
 | `/wf-05maintain` | 教训硬化与治理 | 缺陷池聚合硬化（`owk harden`）、Worktree 回收与 8 平台 `doctor` |
 
@@ -165,8 +167,8 @@ node workflow/bin/owk.cjs worktree prune --root /path/to/repo --merged-only --cl
 node workflow/bin/owk.cjs verify --root /path/to/repo --suite development
 node workflow/bin/owk.cjs verify --root /path/to/repo --cmd "npm test"
 
-# 4. 异构对抗审查门禁（纯协议、零模型调用）
-node workflow/bin/owk.cjs review record --root /path/to/repo --input verdict.json
+# 4. 当前会话自查（纯协议、零模型调用）
+node workflow/bin/owk.cjs review record --root /path/to/repo --input verdict.json --allow-self-review
 node workflow/bin/owk.cjs review gate --root /path/to/repo
 
 # 5. 三层密钥门禁与多组件发布

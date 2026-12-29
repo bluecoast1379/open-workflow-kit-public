@@ -8,9 +8,9 @@ const VALUE_OPTIONS = new Set([
   'step', 'action', 'mode', 'artifact', 'report', 'since-days', 'min-occurrences',
   'confirm-count', 'cooldown-minutes', 'max-auto-fix', 'env',
   'proposal', 'fingerprint', 'incident', 'level', 'rationale', 'title', 'guard-cmd',
-  'note', 'status', 'commit', 'reason'
+  'note', 'status', 'commit', 'reason', 'journey'
 ]);
-const FLAG_OPTIONS = new Set(['force', 'dry-run', 'merged-only', 'clean-only', 'include-closed', 'allow-self-review', 'help']);
+const FLAG_OPTIONS = new Set(['force', 'dry-run', 'merged-only', 'clean-only', 'include-closed', 'allow-self-review', 'require-heterogeneous', 'help']);
 
 function parseArgs(argv) {
   if (!argv.length || argv[0] === '--help' || argv[0] === '-h') return { help: true };
@@ -118,6 +118,9 @@ async function main(argv = process.argv.slice(2)) {
       if (sub === 'create') result = await wt.create(root, { branch: args.branch, base: args.base, ticket: args.ticket });
       else if (sub === 'list') result = wt.list(root);
       else if (sub === 'verify-candidate') result = await wt.verifyCandidate(root, { branch: args.branch, target: args.target, suite: args.suite, cmd: args.cmd, ticket: args.ticket, force: args.force === true });
+      else if (sub === 'checkpoint') result = await require('./owk-checkpoint.cjs').save(root, args.ticket, readInput(args));
+      else if (sub === 'resume') result = require('./owk-checkpoint.cjs').resume(root, args.ticket);
+      else if (sub === 'pr-status') result = require('./owk-pr.cjs').assess(readInput(args));
       else if (sub === 'prune') result = await wt.prune(root, { mergedOnly: args['merged-only'] === true, cleanOnly: args['clean-only'] === true, dryRun: args['dry-run'] === true });
       else throw new Error(`未知 worktree 子命令: ${sub}`);
       break;
@@ -125,10 +128,15 @@ async function main(argv = process.argv.slice(2)) {
     case 'verify': {
       const v = require('./owk-verify.cjs');
       const sub = args.subcommand || 'run';
-      if (sub === 'run') {
+      if (args.journey && sub !== 'run') throw new Error('--journey 仅适用于 verify run');
+      if (sub === 'journeys') {
+        const status = v.status(root, { suite: 'development' });
+        result = { operation: 'verify.journeys', journeys: status.journeys, suite_passed: status.passed, exit_code: 0 };
+      } else if (sub === 'run') {
         result = await v.run(root, {
           suite: args.suite || 'development',
           checkIds: splitCsv(args.check),
+          journey: args.journey,
           ticket: args.ticket,
           cmd: args.cmd,
           force: args.force === true
@@ -147,8 +155,8 @@ async function main(argv = process.argv.slice(2)) {
     case 'review': {
       const rev = require('./owk-review.cjs');
       const sub = args.subcommand || 'gate';
-      if (sub === 'record') result = await rev.record(root, readInput(args), { ticket: args.ticket, allowSelfReview: args['allow-self-review'] === true });
-      else if (sub === 'gate') result = rev.gate(root, { suite: args.suite || 'development', ticket: args.ticket });
+      if (sub === 'record') result = await rev.record(root, readInput(args), { ticket: args.ticket, requireHeterogeneous: args['require-heterogeneous'] === true, allowSelfReview: args['allow-self-review'] === true });
+      else if (sub === 'gate') result = rev.gate(root, { requireHeterogeneous: args['require-heterogeneous'] === true, suite: args.suite || 'development', ticket: args.ticket });
       else throw new Error(`未知 review 子命令: ${sub}`);
       break;
     }
@@ -286,18 +294,23 @@ function help() {
 托管隔离 (Worktree):
   worktree create --root dir --branch name [--base prod] [--ticket id]
   worktree list --root dir
+  worktree checkpoint --root dir --ticket id --input progress.json
+  worktree resume --root dir --ticket id
+  worktree pr-status --input observation.json
   worktree verify-candidate --root dir --branch name [--target prod] [--suite development] [--cmd "..."]
   worktree prune --root dir [--merged-only] [--clean-only] [--dry-run]
 
 真实产物验证 (Zero-Config & 项目契约):
   verify [run] --root dir [--suite development|post_deploy|post_rollback|smoke] [--check a,b] [--cmd "..."] [--ticket id] [--force]
+  verify journeys --root dir
+  verify --root dir --journey id [--force]
   verify begin --root dir --check id [--ticket id]
   verify record --root dir --run run_id --input result.json
   verify status --root dir [--suite name] [--ticket id]
 
-异构对抗审查门禁 (纯协议，零模型调用):
-  review record --root dir --input verdict.json [--ticket id] [--allow-self-review]
-  review gate --root dir [--suite development] [--ticket id]
+审查门禁 (纯协议，零模型调用):
+  review record --root dir --input verdict.json [--ticket id] [--allow-self-review | --require-heterogeneous]
+  review gate --root dir [--suite development] [--ticket id] [--require-heterogeneous]
 
 三层密钥门禁与多组件发布:
   secret-scan --root dir [--mode staged|worktree|history] [--artifact path] [--report file]

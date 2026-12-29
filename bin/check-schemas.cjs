@@ -33,6 +33,10 @@ try {
   const contract = loadData(path.join(templateDir, 'project-contract.example.json'));
   assertInstance(contract, schemas.get('project-contract.schema.json'), 'v3 project contract');
 
+  const projectSchema = schemas.get('project-contract.schema.json');
+  const broken = JSON.parse(JSON.stringify(contract));
+  delete broken.verify.journeys[0].ready;
+  if (!schemaErrors(broken, projectSchema, projectSchema, '$').length) errors.push('journey 缺少 ready');
   const receipt = {
     schema_version: '3.0',
     run_id: 'vr-1234567890ab',
@@ -75,6 +79,12 @@ try {
     errors.push('v3 review verdict 必须拒绝 self_review_authorized=false 的单模型自审回执');
   }
   assertInstance({ ...verdict, heterogeneous: false, self_review_authorized: true }, reviewSchema, 'v3 review verdict (authorized self-review)');
+
+  const risky = { ...verdict, high_risk: true };
+  if (!schemaErrors(risky, reviewSchema, reviewSchema, '$').length) errors.push('高风险审查缺少反例证据');
+  assertInstance({ ...risky, blast_radius: [{ ...verdict.blast_radius[0], safety_assumption: 'owner only',
+    counterexample: 'other tenant denied', evidence_ref: 'runtime:proof.txt', evidence_sha256: 'a'.repeat(64) }] },
+  reviewSchema, 'high risk review');
 
   const releaseReceipt = {
     schema_version: '3.0',

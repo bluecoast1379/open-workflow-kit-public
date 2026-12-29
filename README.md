@@ -21,7 +21,7 @@ OWK does **not** compete with prompt or skill libraries — they sit at differen
 | **Layer** | Model cognition (playbooks, principles, prompt habits) | Deterministic execution protocol (exit codes, JSON schemas, hashes) |
 | **Runtime & LLM calls** | Host-bound, invokes models | Zero dependencies, **zero model calls**, orchestrator-agnostic |
 | **Verification** | Teaches agents to run the real app | Immutable receipts + `.gitignore`-filtered snapshots + cross-agent reuse |
-| **Code Review** | Multi-model critique prompts | Hard gate enforcing `author !== reviewer`, bound `HEAD`, and `blast_radius` |
+| **Code Review** | Multi-model critique prompts | Explicit review mode, bound `HEAD`, and `blast_radius` proof |
 | **Repeat Mistakes** | Guidance to turn lessons into lints | Enforced 4-tier ladder requiring `prove-red` before green, blocking `prod`/`main` |
 | **Parallelism** | Advises using separate worktrees | Managed external worktrees, candidate-tree verification, safe fail-closed pruning |
 
@@ -53,9 +53,11 @@ A passing check produces a tamper-evident receipt tied to exact commit, tree SHA
 }
 ```
 
-### 2. Hard review separation (`owk.cjs review record` / `gate`)
+### 2. Review identity and evidence (`owk.cjs review record` / `gate`)
 
-The same agent and model cannot approve its own patch (`SELF_REVIEW_FORBIDDEN`). Gate exit code `0` requires **both** passing verification and an approved heterogeneous review bound to the exact current snapshot.
+The current session reviews by default. Record that honestly with `--allow-self-review`. Without that flag the CLI rejects matching identities (`SELF_REVIEW_FORBIDDEN`). For independent review use `--require-heterogeneous` at record and gate. A passing gate requires fresh verification and an approved review of the current snapshot with intact evidence.
+
+Use [journeys](workflow/core/runtime/verification.md) to bind user actions and observable outcomes to required checks. [High-risk reviews](workflow/core/runtime/review.md) include a safety assumption, counterexample and evidence hash. [Checkpoints and PR observations](workflow/core/runtime/worktrees.md) support recovery without replaying writes.
 
 ```json
 {
@@ -119,7 +121,7 @@ OWK is orchestrator-agnostic. External schedulers or humans can hand off work us
 | `/wf-00plan` | Plan | Scope boundaries, locked decisions (`Q1–Qn`), failing acceptance checks, optional `task-brief` |
 | `/wf-01design` | Design | Architecture/API/UI design and `.owk/project.json` scaffolding |
 | `/wf-02build` | Build | Managed worktree isolation (`owk worktree`) and branch commit/sync |
-| `/wf-03test` | Verify & Review | Real-artifact verification (`owk verify`) + heterogeneous review gate (`owk review`) |
+| `/wf-03test` | Verify & Review | Real-artifact verification (`owk verify`) + review gate (`owk review`) |
 | `/wf-04deploy` | Deploy | 3-layer secret scan (`owk secret-scan`), ordered multi-step release, smoke convergence |
 | `/wf-05maintain` | Maintain | Incident aggregation & hardening (`owk harden`), worktree pruning, 8-tool `doctor` |
 
@@ -165,8 +167,8 @@ node workflow/bin/owk.cjs worktree prune --root /path/to/repo --merged-only --cl
 node workflow/bin/owk.cjs verify --root /path/to/repo --suite development
 node workflow/bin/owk.cjs verify --root /path/to/repo --cmd "npm test"
 
-# 4. Heterogeneous review gate (protocol only, no model calls)
-node workflow/bin/owk.cjs review record --root /path/to/repo --input verdict.json
+# 4. Current-session review (protocol only, no model calls)
+node workflow/bin/owk.cjs review record --root /path/to/repo --input verdict.json --allow-self-review
 node workflow/bin/owk.cjs review gate --root /path/to/repo
 
 # 5. 3-layer secret scan & multi-step release
