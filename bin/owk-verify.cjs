@@ -125,7 +125,10 @@ function computeFingerprints(execRoot, storageCtx, contract, check, snapshot, op
     ? { ...env, ...check.binding.env }
     : env;
   const npmCli = cmd && check.binding?.shell !== true ? windowsNpmCli(cmd, cmdEnv) : null;
-  const resolvedCmd = npmCli || (cmd ? resolveCommand(execRoot, cmd, env) : null);
+  const shell = process.platform === 'win32' ? env.ComSpec || env.COMSPEC || 'cmd.exe' : '/bin/sh';
+  const resolvedCmd = check.binding?.shell === true && cmd === options.cmd
+    ? executable(shell, env)
+    : npmCli || (cmd ? resolveCommand(execRoot, cmd, env) : null);
   let cmdIdentity = null;
   if (resolvedCmd && fs.existsSync(resolvedCmd)) {
     const stat = fs.statSync(resolvedCmd);
@@ -194,7 +197,8 @@ function evaluateMetric(check, raw, data) {
 async function runCommand(binding, execRoot, storageCtx, options = {}) {
   const cwd = io.inside(execRoot, binding.cwd || '.');
   const commandName = binding.command;
-  const cmd = path.isAbsolute(commandName)
+  // An explicit --cmd is a complete shell expression. Its arguments may contain paths.
+  const cmd = (binding.shell === true && options.cmd === commandName) || path.isAbsolute(commandName)
     ? commandName
     : (commandName.includes('/') || commandName.includes('\\'))
       ? io.inside(execRoot, commandName)
