@@ -11,8 +11,9 @@
 | 当前条件                                                | 读取                                                            | 工具或动作                                                                      |
 | ------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | 用户显式指定其他模型或异构 Agent 执行测试与审查         | [guides/model-assignment.md](../guides/model-assignment.md)     | 按用户指定的模型/Agent 派发独立验证与审查；未指定时默认由当前对话的模型和 Agent 直接执行，不暂停追问、不擅自外派。 |
+| 验收用户可见功能或高风险变更 | [实测验证](../runtime/verification.md) 与 [审查](../runtime/review.md) | verify journeys 后实跑受影响路径，高风险核对安全假设、反例和证据摘要。 |
 | 运行项目级真实产物验证或宿主浏览器回传证据              | [runtime/verification.md](../runtime/verification.md)           | `owk.cjs verify` / `begin` / `record` / `status`；未配置仓库支持 `--cmd` 回退。 |
-| 记录审查结论或校验放行门禁                              | [runtime/review.md](../runtime/review.md)                       | `owk.cjs review record` / `gate`；异构派审强校验不同模型，默认当前会话自查时显式传 `--allow-self-review`（禁伪造异构身份）。 |
+| 记录审查结论或校验放行门禁                              | [runtime/review.md](../runtime/review.md)                       | `owk.cjs review record` / `gate`；异构派审校验不同 Agent 或模型，默认当前会话自查时显式传 `--allow-self-review`（禁伪造异构身份）。 |
 | 配置、修改或审查测试/构建/CI/发布门禁，或发现旧文档依赖 | [runtime/acceptance.md](../runtime/acceptance.md)               | 以代码仓库内测试与配置为准，验证脱离过程文档仍可运行。                          |
 | 需要将开发成果合入 test 集成验证或核验 prod 候选树      | [runtime/branches.md](../runtime/branches.md)                   | 结合 [runtime/worktrees.md](../runtime/worktrees.md) 运行 `verify-candidate`。  |
 | 验证本次改变的 Agent 行为                               | [guides/agent-applications.md](../guides/agent-applications.md) | 按实际影响读 validation_release 的验证部分。                                    |

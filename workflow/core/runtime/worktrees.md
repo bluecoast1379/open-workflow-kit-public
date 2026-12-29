@@ -22,3 +22,32 @@ node workflow/bin/owk.cjs worktree prune --root <项目> --merged-only --clean-o
 - **非 UTF-8 原始字节 POSIX 路径**：仓库与外部状态目录请使用标准 UTF-8 路径，避免路径解码失真影响在盘检查。
 - **未传 `--clean-only` 时的强删兜底与并发 `verify-candidate`**：手工清理推荐始终带 `--merged-only --clean-only`；清理或部署期间勿并行运行暂停可能超 10 分钟的 `verify-candidate` 或其他会改写 worktree 的进程。
 - **勿在 OWK 清理后补跑裸 `git worktree prune`**：正常完成时 OWK 已按保护条件自行执行或跳过；确需手动处理时先用 `git worktree list` 人工核对无在盘 `prunable` worktree。
+
+## 长任务中断和恢复
+
+跨仓、异步等待或可能跨会话时，在每个相关仓库用同一 ticket 保存进展。普通小改动无需创建。输入保存在仓外，仅写必要的脱敏信息。
+
+```json
+{
+  "goal": "验证升级后的编辑器",
+  "scope": "仅本地测试，无发布授权",
+  "done": ["已检查旧版本的导入结果"],
+  "blockers": [],
+  "unknown_effects": [],
+  "evidence_refs": ["runtime:logs/import.log"],
+  "next": "按同一输入复验"
+}
+```
+
+```bash
+node workflow/bin/owk.cjs worktree checkpoint --ticket T-101 --input progress.json
+node workflow/bin/owk.cjs worktree resume --ticket T-101
+```
+
+检查点只更新外部 v3/checkpoints 下的该工单进度，不提交工作中代码。恢复会重新读取本地分支、提交、文件快照、当前实测状态和证据哈希。变化、阻塞或副作用未知时返回 3，先核实远端真实结果，避免重复写入。退出 0 仅说明进度未漂移，权限以当前用户指示为准，仍需检查最新远端和实际门禁。
+
+## PR 跟踪
+
+`worktree pr-status --input observation.json` 对宿主取得的快照做只读判断。expected 包含完整 head、base SHA 和目标 branch，必需来源检查填 guard，绑定具体作业时同时填 job_url。pr 包含 state、headRefOid、baseRefOid、baseRefName、mergeStateStatus、statusCheckRollup 和合并后的 mergeCommit。宿主保管 PR 地址和执行阶段。
+
+已确认额度不足、runner 离线、无权限或检查失败时传 signal 为 billing、runner_offline、permission 或 failed 并停下。空步骤不能证明通过或额度不足。network 及等待状态按从 0 开始的 attempt 退避，poll_after_ms 为空则停止。上次 key 作为 previous 传回，changed 为假时无需重复通知。恢复时先读已有 PR，不重复建单、重跑或合并。分支变化使旧结果失效，来源检查需核实应用身份和实际步骤，只有精确匹配且 CLEAN 才可进入授权合并。合并后核对提交、父节点、候选树和保护规则。CLI 不联网、不签发合并权限。

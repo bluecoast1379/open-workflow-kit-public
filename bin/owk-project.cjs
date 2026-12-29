@@ -156,6 +156,15 @@ function validateContract(raw, root) {
   const verifyChecks = (raw.verify?.checks || []).map(c => validateCheck(c, seenChecks, 'development'));
   const smokeChecks = (raw.smoke?.checks || []).map(c => validateCheck({ ...c, suite: 'smoke' }, seenChecks, 'smoke'));
 
+  const journeys = require('./owk-journeys.cjs').validate(
+    raw.verify?.journeys === undefined ? [] : raw.verify.journeys, verifyChecks, root);
+  const review = raw.review === undefined ? {} : raw.review;
+  if (!review || typeof review !== 'object' || Array.isArray(review) ||
+      (review.require_heterogeneous !== undefined && typeof review.require_heterogeneous !== 'boolean') ||
+      (review.high_risk !== undefined && typeof review.high_risk !== 'boolean')) {
+    throw new Error('review.high_risk 与 review.require_heterogeneous 必须是布尔值');
+  }
+
   const seenSteps = new Set();
   const releaseSteps = (raw.release?.steps || []).map(s => validateReleaseStep(s, seenSteps));
   if (raw.release && raw.release.auto_prune_worktrees !== undefined && typeof raw.release.auto_prune_worktrees !== 'boolean') {
@@ -183,8 +192,10 @@ function validateContract(raw, root) {
     project,
     verify: {
       env_keys: [...new Set(['NODE_ENV', ...verifyEnvKeys])],
-      checks: [...verifyChecks, ...smokeChecks]
+      checks: [...verifyChecks, ...smokeChecks],
+      journeys
     },
+    review,
     release: raw.release ? {
       target: raw.release.target || 'production',
       steps: releaseSteps,
@@ -201,7 +212,8 @@ function defaultContract(root) {
   return {
     schema_version: '3.0',
     project: path.basename(root).replace(/[^A-Za-z0-9._-]/g, '_') || 'project',
-    verify: { env_keys: ['NODE_ENV'], checks: [] },
+    verify: { env_keys: ['NODE_ENV'], checks: [], journeys: [] },
+    review: {},
     release: null,
     smoke: { confirm_failures: 2, cooldown_minutes: 60, max_auto_fix_attempts: 2, checks: [] },
     hardening: {}
@@ -334,6 +346,7 @@ function initProject(root, options = {}) {
 在这里沉淀像真实用户一样驱动当前应用的验证脚本与说明（例如浏览器端到端检查、接口烟测、构建产物断言）。
 
 - \`../project.json\` 声明 \`verify.checks\`、\`release.steps\`、\`smoke.checks\` 与 \`hardening\` 落点。
+- 用可选的 \`verify.journeys\` 关联用户目标、启动、就绪探针、操作、可见结果、证据、清理与检查。用 \`owk verify journeys\` 检查映射。
 - 所有配置随代码仓版本管理，严禁写入密钥或本机绝对路径；凭据仅通过环境变量名注入。
 - 宿主浏览器检查（如 Chrome DevTools MCP）通过 \`owk verify begin\` / \`owk verify record\` 留存真实截图与断言证据。
 `;

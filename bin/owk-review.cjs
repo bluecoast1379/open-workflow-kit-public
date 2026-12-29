@@ -56,7 +56,7 @@ function validateFinding(finding, execRoot, storageCtx) {
   if (finding.evidence_ref) {
     const resolved = storage.resolveArtifact({ ...storageCtx, root: execRoot }, finding.evidence_ref);
     if (!fs.existsSync(resolved)) throw new Error(`finding ${id} 引用的证据文件不存在: ${finding.evidence_ref}`);
-    evidenceSha256 = io.hashFile(resolved).sha256;
+    evidenceSha256 = proof(finding.evidence_ref, execRoot, storageCtx);
   }
 
   const repro = typeof finding.repro === 'string' ? finding.repro.trim() : '';
@@ -77,24 +77,42 @@ function validateFinding(finding, execRoot, storageCtx) {
   };
 }
 
-function validateBlastRadius(entries, execRoot, storageCtx, scope) {
+function proof(ref, execRoot, storageCtx) {
+  const file = storage.resolveArtifact({ ...storageCtx, root: execRoot }, ref);
+  const stat = fs.statSync(file);
+  if (!stat.isFile() || !stat.size) throw new Error('审查证据需要非空普通文件');
+  return io.hashFile(file).sha256;
+}
+
+function validateBlastRadius(entries, execRoot, storageCtx, scope, highRisk) {
+  if (highRisk && (!entries?.length || scope === 'isolated_leaf')) {
+    throw new Error('高风险通过结论不能省略 blast_radius 或声明 isolated_leaf');
+  }
   if (!Array.isArray(entries)) throw new Error('blast_radius 必须是数组');
   if (!entries.length && scope !== 'isolated_leaf') {
     throw new Error('approved 审查必须提供至少 1 条 blast_radius 核验项，或显式声明 blast_radius_scope: "isolated_leaf"');
   }
   return entries.map((item, idx) => {
     if (!item || typeof item !== 'object') throw new Error(`blast_radius[${idx}] 必须是对象`);
-    const caller = String(item.caller || '').trim();
-    const verifiedFact = String(item.verified_fact || '').trim();
+    const caller = typeof item.caller === 'string' ? item.caller.trim() : '';
+    const verifiedFact = typeof item.verified_fact === 'string' ? item.verified_fact.trim() : '';
     if (!caller || !verifiedFact) throw new Error(`blast_radius[${idx}] 需要 caller 与 verified_fact`);
+    const assumption = item.safety_assumption;
+    const counterexample = item.counterexample;
+    if (highRisk && (![assumption, counterexample, item.evidence_ref].every(s => typeof s === 'string' && s.trim()) ||
+        assumption.trim() === counterexample.trim())) {
+      throw new Error('高风险 blast_radius 需要 safety_assumption、counterexample 与 evidence_ref');
+    }
     let evidenceSha256 = null;
     if (item.evidence_ref) {
       const resolved = storage.resolveArtifact({ ...storageCtx, root: execRoot }, item.evidence_ref);
       if (!fs.existsSync(resolved)) throw new Error(`blast_radius[${idx}] 证据文件不存在: ${item.evidence_ref}`);
-      evidenceSha256 = io.hashFile(resolved).sha256;
+      evidenceSha256 = proof(item.evidence_ref, execRoot, storageCtx);
     }
     return {
-      caller,
+      caller: io.redact(caller),
+      ...(assumption ? { safety_assumption: io.redact(assumption) } : {}),
+      ...(counterexample ? { counterexample: io.redact(counterexample) } : {}),
       verified_fact: io.redact(verifiedFact),
       evidence_ref: item.evidence_ref || null,
       evidence_sha256: evidenceSha256
@@ -110,7 +128,11 @@ async function record(root, input, options = {}) {
   const author = normalizeIdentity(input.author, 'author');
   const reviewer = normalizeIdentity(input.reviewer, 'reviewer');
   const heterogeneous = isHeterogeneous(author, reviewer);
-  if (!heterogeneous && options.allowSelfReview !== true) {
+  const policy = require('./owk-project.cjs').load(execRoot).contract.review;
+  if (input.high_risk !== undefined && typeof input.high_risk !== 'boolean') throw new Error('high_risk 必须是布尔值');
+  const highRisk = policy.high_risk === true || input.high_risk === true;
+  if (!heterogeneous && (options.allowSelfReview !== true || policy.require_heterogeneous ||
+      options.requireHeterogeneous || input.requires_heterogeneous_review === true)) {
     const err = new Error('SELF_REVIEW_FORBIDDEN: 异构对抗审查要求 author 与 reviewer 使用不同的 Agent 或不同的模型');
     err.code = 'SELF_REVIEW_FORBIDDEN';
     throw err;
@@ -141,7 +163,8 @@ async function record(root, input, options = {}) {
     input.blast_radius || [],
     execRoot,
     storageCtx,
-    input.verdict === 'approved' ? input.blast_radius_scope : 'isolated_leaf'
+    input.verdict === 'approved' ? input.blast_radius_scope : 'isolated_leaf',
+    highRisk && input.verdict === 'approved'
   );
 
   const summary = String(input.summary || '').trim();
@@ -182,6 +205,7 @@ async function record(root, input, options = {}) {
       author,
       reviewer,
       heterogeneous,
+      high_risk: highRisk,
       ...(heterogeneous ? {} : { self_review_authorized: true }),
       blast_radius_scope: input.blast_radius_scope || 'checked',
       blast_radius: blastRadius,
@@ -235,14 +259,28 @@ function gate(root, options = {}) {
 
   const latestReview = matchingReviews.at(-1) || null;
   const blockers = [];
+  const policy = require('./owk-project.cjs').load(execRoot).contract.review;
 
   if (!verifyStatus.passed) {
     blockers.push({ code: 'VERIFY_NOT_PASSED', message: '当前 HEAD 缺少全部通过且新鲜的实测验证证据' });
   }
   if (!latestReview) {
-    blockers.push({ code: 'REVIEW_MISSING_OR_STALE', message: '当前代码快照尚无匹配的异构对抗审查回执' });
+    blockers.push({ code: 'REVIEW_MISSING_OR_STALE', message: '当前代码快照尚无匹配的审查回执' });
   } else {
-    const identityOk = isHeterogeneous(latestReview.author, latestReview.reviewer) || latestReview.self_review_authorized === true;
+    const identityOk = isHeterogeneous(latestReview.author, latestReview.reviewer) ||
+      (!options.requireHeterogeneous && !policy.require_heterogeneous && latestReview.self_review_authorized === true);
+    if (latestReview.verdict === 'approved') {
+      try {
+        const blast = validateBlastRadius(latestReview.blast_radius, execRoot, storageCtx,
+          latestReview.blast_radius_scope, policy.high_risk || latestReview.high_risk);
+        if (blast.some((b, i) => b.evidence_sha256 !== (latestReview.blast_radius[i].evidence_sha256 || null)) ||
+            latestReview.findings.some(f => f.evidence_ref && proof(f.evidence_ref, execRoot, storageCtx) !== f.evidence_sha256)) {
+          throw new Error('证据摘要已变化');
+        }
+      } catch {
+        blockers.push({ code: 'REVIEW_EVIDENCE_STALE', message: '审查证据缺失、已变更或不符合当前风险要求' });
+      }
+    }
     if (!identityOk) {
       blockers.push({ code: 'SELF_REVIEW_FORBIDDEN', message: '审查回执未满足异构 Agent/模型约束' });
     }
@@ -259,7 +297,7 @@ function gate(root, options = {}) {
     snapshot_sha256: snapshot.snapshot_sha256,
     dirty: snapshot.dirty,
     verify_passed: verifyStatus.passed,
-    review_passed: Boolean(latestReview && latestReview.verdict === 'approved' && latestReview.open_important_count === 0 && (isHeterogeneous(latestReview.author, latestReview.reviewer) || latestReview.self_review_authorized === true)),
+    review_passed: blockers.every(b => b.code === 'VERIFY_NOT_PASSED'),
     passed,
     blockers,
     latest_review: latestReview,

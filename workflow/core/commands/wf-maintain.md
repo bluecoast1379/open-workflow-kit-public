@@ -12,6 +12,7 @@
 | --- | --- | --- |
 | 无参数直接调用 `/wf-05maintain`（默认只读） | 按需查 [runtime-guide.md](../runtime-guide.md) | 只读汇总状态（如 `owk.cjs doctor --root <目录>`、`owk.cjs worktree list`、`owk.cjs harden scan`、`owk.cjs smoke status`）；不自动修改代码、删除目录或创建后台任务。 |
 | 扫描缺陷池或将反复踩坑硬化进目标仓库 | [runtime/hardening.md](../runtime/hardening.md) | `owk.cjs harden scan` / `propose` / `prove-red` / `verify` / `close`；独立分支先红后绿，待人工审批合 `prod`。 |
+| 重复手工操作或验收映射过期 | [工具化](../runtime/hardening.md) 与 [实测验证](../runtime/verification.md) | 复用已有脚本，验证重复执行和失败输入，核对 verify journeys 与当前产品入口。 |
 | 查看或安全回收已合入/过期托管 Worktree | [runtime/worktrees.md](../runtime/worktrees.md) | `owk.cjs worktree list` / `prune --merged-only --clean-only`；不留下孤儿临时构建目录。 |
 | 查看线上定时烟测告警状态或重置熔断 | [runtime/smoke.md](../runtime/smoke.md) | `owk.cjs smoke status` / `reset --fingerprint <fp> --reason "..."`；核查熔断告警并人工复位。 |
 | 入口不出现、安装状态或契约合法性诊断 | [quality/discovery.md](../quality/discovery.md) | `owk.cjs doctor --root <目录>`；只读巡检 8 平台入口、存储与 `.owk/project.json`。 |

@@ -11,12 +11,38 @@
       "minLength": 1,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
     },
+    "review": {
+      "type": "object",
+      "properties": {
+        "high_risk": { "type": "boolean" },
+        "require_heterogeneous": { "type": "boolean" }
+      }
+    },
     "verify": {
       "type": "object",
       "properties": {
         "env_keys": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
+        },
+        "journeys": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "goal", "paths", "launch", "ready", "steps", "expected", "evidence", "cleanup", "checks"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$" },
+              "goal": { "type": "string", "pattern": "\\S" },
+              "paths": { "type": "array", "uniqueItems": true, "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+              "launch": { "type": "string", "pattern": "\\S" },
+              "ready": { "type": "string", "pattern": "\\S" },
+              "steps": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "\\S" } },
+              "expected": { "type": "string", "pattern": "\\S" },
+              "evidence": { "type": "string", "pattern": "\\S" },
+              "cleanup": { "type": "string", "pattern": "\\S" },
+              "checks": { "type": "array", "uniqueItems": true, "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+            }
+          }
         },
         "checks": {
           "type": "array",
