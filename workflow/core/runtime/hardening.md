@@ -36,3 +36,9 @@ node workflow/bin/owk.cjs harden close --root <项目> --proposal <hp-id> --stat
 - `harden verify` 硬拦截 `prod` / `main` / `master` 分支（退出码 `3`），硬化改动只能在独立开发/硬化分支验证；
 - 前三层（`architecture_or_type` / `lint_with_fix_hint` / `regression_test`）强制先通过 `prove-red` 再执行绿灯验证，杜绝「永远通过的假测试」；
 - 所有硬化提案强制 `auto_merge_prod: false`、`requires_human_approval: true`，由人工批准后晋级合入 `prod`。
+
+## 重复手工操作
+
+第二次执行相同的手工核对、转换或恢复时，先找已有脚本或契约。输入和预期可确定且值得复用时，在授权范围内提取最小命令或 fixture。固定输入、退出码、脱敏输出和失败样例，用原路径对照旧结果，连续运行两次验证幂等性。写操作提供预演并区分已完成与结果未知，禁止盲目重放。需要判断、密钥或外部授权的步骤仍保留人工边界。
+
+同一手工步骤反复导致缺陷时，用稳定 signature 执行 `harden record`，再通过 scan、propose、prove-red 和 verify 验证工具能拦截原始反例。让调用方使用工具，清理重复的操作说明。

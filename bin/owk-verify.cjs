@@ -6,6 +6,7 @@ const io = require('./workflow-io.cjs');
 const storage = require('./workflow-storage.cjs');
 const projectLoader = require('./owk-project.cjs');
 const incidents = require('./owk-incidents.cjs');
+const journeys = require('./owk-journeys.cjs');
 const logWriter = require('./workflow-log.cjs');
 
 const GLOBAL_FILES = /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|Cargo\.toml|go\.(?:sum|mod)|requirements[^/]*\.txt|pyproject\.toml|uv\.lock|.*config\.[^/]+|\.nvmrc|\.node-version|\.owk\/project\.json)$/;
@@ -102,6 +103,11 @@ function computeFingerprints(execRoot, storageCtx, contract, check, snapshot, op
     }
   }
 
+  // A declared partial dependency set cannot omit the actual journey driver or entry point.
+  for (const journey of contract.verify?.journeys || []) {
+    if (!journey.checks.includes(check.id)) continue;
+    for (const name of journey.paths) selected[name] = io.hashFile(io.inside(execRoot, name)).sha256;
+  }
   const env = options.environment || process.env;
   const envKeys = [...new Set([
     'NODE_ENV',
@@ -129,7 +135,7 @@ function computeFingerprints(execRoot, storageCtx, contract, check, snapshot, op
       : io.hash({ path: path.basename(resolvedCmd), size: stat.size, mtimeMs: stat.mtimeMs });
   }
 
-  const runnerFiles = ['owk-verify.cjs', 'workflow-io.cjs', 'workflow-storage.cjs', ...(check.kind === 'api' ? ['run-api-tests.cjs'] : [])];
+  const runnerFiles = ['owk-verify.cjs', 'owk-journeys.cjs', 'workflow-io.cjs', 'workflow-storage.cjs', ...(check.kind === 'api' ? ['run-api-tests.cjs'] : [])];
   const runnerHash = io.hash(runnerFiles.map(name => {
     const f = path.join(__dirname, name);
     return [name, fs.existsSync(f) ? io.hashFile(f).sha256 : null];
@@ -412,6 +418,7 @@ function persistCheckReceipt(execRoot, storageCtx, check, fingerprints, raw, met
     ticket_id: meta.ticket_id || null,
     commit: meta.commit || null,
     tree_sha: meta.tree_sha || null,
+    ...(meta.adhoc_context ? { adhoc_context: meta.adhoc_context } : {}),
     suite: check.suite || 'development',
     check_id: check.id,
     kind: check.kind,
@@ -473,7 +480,14 @@ function isReceiptFresh(receipt, currentFp, check, execRoot, storageCtx, now = D
   return true;
 }
 
+// Compare source, runtime and environment without persisting an arbitrary shell command.
+function adhocContext(root, ctx, contract, snapshot, options) {
+  return io.hash(computeFingerprints(root, ctx, contract, { kind: 'command' }, snapshot, options));
+}
+
 function selectChecks(contract, options = {}) {
+  const journey = journeys.select(contract, options);
+  if (journey) options = { ...options, checkIds: journey.checks };
   if (options.cmd) {
     const adhoc = {
       id: options.checkId || 'adhoc-cmd',
@@ -569,12 +583,8 @@ async function run(root, options = {}) {
       }
 
       // Reuse valid fresh passing receipt unless --force
-      const freshPass = !options.force
-        ? existingReceipts
-          .filter(r => r.check_id === check.id && r.status === 'pass' && isReceiptFresh(r, fp, check, execRoot, storageCtx))
-          .at(-1)
-        : null;
-      if (freshPass) {
+      const freshPass = !options.force && existingReceipts.filter(r => r.check_id === check.id).at(-1);
+      if (freshPass?.status === 'pass' && isReceiptFresh(freshPass, fp, check, execRoot, storageCtx)) {
         results.push({
           check_id: check.id,
           kind: check.kind,
@@ -611,6 +621,8 @@ async function run(root, options = {}) {
           ticket_id: options.ticket || null,
           commit: snapshot.commit,
           tree_sha: snapshot.tree_sha,
+          adhoc_context: loaded.zero_config && options.cmd
+            ? adhocContext(execRoot, storageCtx, contract, snapshot, options) : null,
           started_at: startedAt
         }, options);
         upsertIndexEntry(storageCtx, latestReceipt);
@@ -656,7 +668,7 @@ async function run(root, options = {}) {
 
     // Reconcile pending post-deploy / post-rollback release state automatically
     let releaseReconciled = null;
-    if (['post_deploy', 'post_rollback'].includes(suite)) {
+    if (!options.cmd && !options.checkIds?.length && ['post_deploy', 'post_rollback'].includes(suite)) {
       try {
         releaseReconciled = require('./owk-release.cjs').reconcilePostVerify(
           storageCtx,
@@ -679,6 +691,8 @@ async function run(root, options = {}) {
       suite,
       passed,
       checks: results,
+      journeys: options.cmd ? [] : journeys.report(contract, results, suite)
+        .filter(j => !options.journey || j.id === options.journey),
       incident_ids: incidentIds,
       hardening_alerts: hardeningAlerts,
       release_reconciled: releaseReconciled,
@@ -729,6 +743,7 @@ async function begin(root, checkId, options = {}) {
       suite: check.suite,
       tool: check.binding.tool,
       guide: check.binding.guide || null,
+      journeys: io.redactValue(loaded.contract.verify.journeys.filter(j => j.checks.includes(check.id))),
       fingerprints: fp,
       exit_code: 0
     };
@@ -758,7 +773,8 @@ async function record(root, runId, rawInput, options = {}) {
 
     const afterSnapshot = io.sourceSnapshot(execRoot);
     const afterFp = computeFingerprints(execRoot, storageCtx, loaded.contract, check, afterSnapshot, options);
-    if (afterFp.input_fingerprint !== existing.input_fingerprint) {
+    if (afterFp.input_fingerprint !== existing.input_fingerprint ||
+        afterFp.environment_fingerprint !== existing.environment_fingerprint) {
       evaluatedRaw = { ...evaluatedRaw, status: 'blocked', failure_class: 'input_changed', summary: '宿主验证期间相关源码或配置已变化，需要复验' };
     }
 
@@ -837,9 +853,9 @@ function status(root, options = {}) {
     if (pending) {
       return { check_id: check.id, kind: check.kind, required: check.required !== false, status: 'waiting_host', run_id: pending.run_id, fresh: false, summary: '宿主验证在途，等待 record 回传' };
     }
-    const fresh = matching.filter(r => isReceiptFresh(r, fp, check, execRoot, storageCtx)).at(-1);
-    if (fresh) {
-      return { check_id: check.id, kind: check.kind, required: check.required !== false, status: fresh.status, run_id: fresh.run_id, fresh: true, summary: fresh.summary, log_ref: fresh.log_ref };
+    const fresh = matching.at(-1);
+    if (isReceiptFresh(fresh, fp, check, execRoot, storageCtx)) {
+      return { check_id: check.id, kind: check.kind, required: check.required !== false, status: fresh.status, run_id: fresh.run_id, fresh: true, summary: fresh.summary, log_ref: fresh.log_ref, artifacts: fresh.artifacts };
     }
     const last = matching.at(-1);
     return {
@@ -858,10 +874,14 @@ function status(root, options = {}) {
     ? allReceipts.filter(r => r.suite === suite && r.commit === snapshot.commit && r.tree_sha === snapshot.tree_sha)
     : [];
 
+  const lastAdhoc = adhocRecent.at(-1);
+  const adhocPassed = lastAdhoc?.status === 'pass' &&
+    lastAdhoc.adhoc_context === adhocContext(execRoot, storageCtx, contract, snapshot, options) &&
+    isReceiptFresh(lastAdhoc, lastAdhoc, {}, execRoot, storageCtx);
   const requiredChecks = checks.filter(c => c.required);
   const passed = requiredChecks.length > 0
     ? requiredChecks.every(c => c.status === 'pass') && pendingHostChecks.length === 0
-    : (adhocRecent.length > 0 && adhocRecent.at(-1).status === 'pass' && pendingHostChecks.length === 0);
+    : (adhocPassed && pendingHostChecks.length === 0);
 
   return {
     schema_version: '3.0',
@@ -874,6 +894,7 @@ function status(root, options = {}) {
     suite,
     passed,
     pending_host_checks: pendingHostChecks,
+    journeys: journeys.report(contract, checks, suite),
     checks,
     adhoc_receipts: adhocRecent.map(r => ({ run_id: r.run_id, check_id: r.check_id, status: r.status, summary: r.summary, finished_at: r.finished_at })),
     exit_code: 0

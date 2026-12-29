@@ -63,6 +63,7 @@ function inspect(root) {
         present: true,
         valid: true,
         project: loaded.contract.project,
+        journeys: loaded.contract.verify.journeys.length,
         checks: (loaded.contract.verify?.checks || []).length,
         release_steps: (loaded.contract.release?.steps || []).length
       };
