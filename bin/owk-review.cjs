@@ -244,11 +244,6 @@ function gate(root, options = {}) {
   const execRoot = fs.realpathSync(path.resolve(root));
   const storageCtx = storage.resolve(options.storageRoot || execRoot);
   const snapshot = io.sourceSnapshot(execRoot);
-  const verifyStatus = verifyEngine.status(execRoot, {
-    suite: options.suite || 'development',
-    storageRoot: options.storageRoot
-  });
-
   const idx = loadIndex(storageCtx);
   const matchingReviews = idx.reviews
     .filter(r => (!snapshot.is_git || r.target_commit === snapshot.commit)
@@ -258,6 +253,10 @@ function gate(root, options = {}) {
     .filter(Boolean);
 
   const latestReview = matchingReviews.at(-1) || null;
+  const verifyStatus = verifyEngine.status(execRoot, {
+    suite: options.suite || 'development', storageRoot: options.storageRoot,
+    ticket: options.ticket || latestReview?.ticket_id, expectedCommand: options.cmd
+  });
   const blockers = [];
   const policy = require('./owk-project.cjs').load(execRoot).contract.review;
 

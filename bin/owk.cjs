@@ -128,6 +128,8 @@ async function main(argv = process.argv.slice(2)) {
     case 'verify': {
       const v = require('./owk-verify.cjs');
       const sub = args.subcommand || 'run';
+      if (args.check !== undefined && (sub === 'run' || sub === 'begin') &&
+          args.check.split(',').some(id => !id.trim())) throw new Error('--check 需要非空检查名称');
       if (args.journey && sub !== 'run') throw new Error('--journey 仅适用于 verify run');
       if (sub === 'journeys') {
         const status = v.status(root, { suite: 'development' });
@@ -143,10 +145,12 @@ async function main(argv = process.argv.slice(2)) {
         });
       } else if (sub === 'begin') {
         result = await v.begin(root, args.check, { ticket: args.ticket });
+      } else if (sub === 'cancel') {
+        result = await v.cancel(root, args.run, args.reason);
       } else if (sub === 'record') {
         result = await v.record(root, args.run, readInput(args), {});
       } else if (sub === 'status') {
-        result = v.status(root, { suite: args.suite || 'development', ticket: args.ticket });
+        result = v.status(root, { suite: args.suite || 'development', ticket: args.ticket, cmd: args.cmd });
       } else {
         throw new Error(`未知 verify 子命令: ${sub}`);
       }
@@ -156,7 +160,7 @@ async function main(argv = process.argv.slice(2)) {
       const rev = require('./owk-review.cjs');
       const sub = args.subcommand || 'gate';
       if (sub === 'record') result = await rev.record(root, readInput(args), { ticket: args.ticket, requireHeterogeneous: args['require-heterogeneous'] === true, allowSelfReview: args['allow-self-review'] === true });
-      else if (sub === 'gate') result = rev.gate(root, { requireHeterogeneous: args['require-heterogeneous'] === true, suite: args.suite || 'development', ticket: args.ticket });
+      else if (sub === 'gate') result = rev.gate(root, { cmd: args.cmd, requireHeterogeneous: args['require-heterogeneous'] === true, suite: args.suite || 'development', ticket: args.ticket });
       else throw new Error(`未知 review 子命令: ${sub}`);
       break;
     }
@@ -306,11 +310,12 @@ function help() {
   verify --root dir --journey id [--force]
   verify begin --root dir --check id [--ticket id]
   verify record --root dir --run run_id --input result.json
-  verify status --root dir [--suite name] [--ticket id]
+  verify cancel --root dir --run run_id --reason reason
+  verify status --root dir [--suite name] [--ticket id] [--cmd "..."]
 
 审查门禁 (纯协议，零模型调用):
   review record --root dir --input verdict.json [--ticket id] [--allow-self-review | --require-heterogeneous]
-  review gate --root dir [--suite development] [--ticket id] [--require-heterogeneous]
+  review gate --root dir [--suite development] [--ticket id] [--cmd "..."] [--require-heterogeneous]
 
 三层密钥门禁与多组件发布:
   secret-scan --root dir [--mode staged|worktree|history] [--artifact path] [--report file]

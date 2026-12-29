@@ -20,6 +20,28 @@ function latestReleaseFile(p, action) {
   return io.inside(releasesDir(p), `latest-${action}.json`);
 }
 
+// The active delivery spans both directions. A rollback must invalidate a
+// pending deployment before any of its external steps can take effect.
+function activeFile(p) {
+  return io.inside(releasesDir(p), 'active-delivery.json');
+}
+
+function pendingDelivery(ctx, contract, suite, snapshot) {
+  const cfg = contract.release;
+  if (!cfg || snapshot.dirty ||
+      (suite !== cfg.post_deploy_suite && suite !== cfg.post_rollback_suite)) return null;
+  const ref = io.readJson(activeFile(ctx), null);
+  if (!ref?.release_id || !['deploy', 'rollback'].includes(ref.action)) return null;
+  const receipt = io.readJson(releaseReceiptFile(ctx, ref.release_id), null);
+  const expected = ref.action === 'deploy' ? cfg.post_deploy_suite : cfg.post_rollback_suite;
+  if (!receipt?.steps_completed || !receipt.steps?.at(-1)?.finished_at ||
+      receipt.delivery_status !== 'pending_post_verify' ||
+      receipt.release_id !== ref.release_id || receipt.action !== ref.action ||
+      receipt.post_suite !== suite || suite !== expected || receipt.target !== cfg.target ||
+      receipt.commit !== snapshot.commit || receipt.tree !== snapshot.tree_sha) return null;
+  return receipt;
+}
+
 function releaseReceiptFile(p, releaseId) {
   if (!/^[A-Za-z0-9._-]+$/.test(releaseId || '')) throw new Error(`非法 release_id: ${releaseId}`);
   return io.inside(releasesDir(p), `${releaseId}.json`);
@@ -282,6 +304,7 @@ async function deliver(root, action = 'deploy', options = {}) {
 
       const logWriter = require('./workflow-log.cjs');
       const { spawn } = require('child_process');
+      if (idx === 0) io.atomic(activeFile(p), { release_id: releaseId, action });
       const stepRes = await runStepCommand(binding, execRoot, p, logWriter, options);
       const stepExit = stepRes.status === 'blocked' ? 3 : stepRes.status === 'error' ? 2 : stepRes.status === 'pass' ? 0 : 1;
 
@@ -353,20 +376,22 @@ async function deliver(root, action = 'deploy', options = {}) {
   const postVerify = await verifyEngine.run(execRoot, {
     suite: postSuite,
     ticket: options.ticket,
-    force: options.force === true,
+    force: true,
+    releaseId: executed.receipt.release_id,
     storageRoot: options.storageRoot
   });
 
   const finalReceipt = io.readJson(releaseReceiptFile(p, executed.receipt.release_id));
+  const passed = finalReceipt.delivery_status === (action === 'deploy' ? 'deployed' : 'rolled_back');
   return {
     schema_version: '3.0',
     operation: `release.${action}`,
     delivery_status: finalReceipt.delivery_status,
-    passed: finalReceipt.delivery_status === (action === 'deploy' ? 'deployed' : 'rolled_back'),
+    passed,
     receipt: finalReceipt,
     post_verify: postVerify,
     worktree_cleanup: finalReceipt.worktree_cleanup || null,
-    exit_code: postVerify.exit_code
+    exit_code: passed ? 0 : postVerify.exit_code || 3
   };
 }
 
@@ -447,32 +472,38 @@ function runPostDeployWorktreeCleanup(storageCtx, receipt, options = {}) {
   }
 }
 
-function reconcilePostVerify(storageCtx, suite, evalSummary, options = {}) {
-  const action = suite === 'post_deploy' ? 'deploy' : suite === 'post_rollback' ? 'rollback' : null;
-  if (!action) return null;
-  const latestRef = io.readJson(latestReleaseFile(storageCtx, action), null);
-  if (!latestRef?.release_id) return null;
-  const file = releaseReceiptFile(storageCtx, latestRef.release_id);
-  if (!fs.existsSync(file)) return null;
-  const receipt = io.readJson(file);
-  if (!receipt.steps_completed) return null;
-
-  const previousStatus = receipt.delivery_status;
-  const hasWaiting = (evalSummary.checks || []).some(c => c.required !== false && c.status === 'waiting_host');
-  const success = evalSummary.passed === true && evalSummary.exit_code === 0;
+// Called only under the verification lock. Standalone observations and
+// completed receipts are immutable from the perspective of this operation.
+function reconcilePostVerify(storageCtx, suite, options) {
+  const { execRoot, releaseId } = options;
+  if (!releaseId) return null;
+  const contract = projectLoader.load(execRoot).contract;
+  const snapshot = io.sourceSnapshot(execRoot);
+  const receipt = pendingDelivery(storageCtx, contract, suite, snapshot);
+  if (receipt?.release_id !== releaseId) return null;
+  const file = releaseReceiptFile(storageCtx, releaseId);
+  // Re-read all required checks for this delivery. Never trust a caller's
+  // partial selection, cached boolean, or an observation of another build.
+  const state = verifyEngine.status(execRoot, {
+    suite, storageRoot: storageCtx.root, releaseId, environment: options.environment,
+    stepsFinishedAt: receipt.steps.at(-1).finished_at
+  });
+  if (state.dirty || state.commit !== receipt.commit || state.tree_sha !== receipt.tree) return null;
+  const incomplete = state.checks.filter(c => c.required && c.status !== 'pass');
+  const waiting = incomplete.length > 0 && incomplete.every(c =>
+    c.status === 'waiting_host' || c.failure_class === 'host_required');
+  const success = state.passed;
   receipt.delivery_status = success
-    ? (action === 'deploy' ? 'deployed' : 'rolled_back')
-    : hasWaiting
-      ? 'pending_post_verify'
-      : 'deployment_failed';
+    ? (receipt.action === 'deploy' ? 'deployed' : 'rolled_back')
+    : waiting ? 'pending_post_verify' : 'deployment_failed';
   receipt.post_verify = {
     suite,
     passed: success,
-    checks: (evalSummary.checks || []).map(c => ({ check_id: c.check_id, status: c.status, run_id: c.run_id || null })),
+    checks: state.checks.map(c => ({ check_id: c.check_id, status: c.status, run_id: c.run_id || null })),
     reconciled_at: new Date().toISOString()
   };
 
-  if (action === 'deploy' && success && (previousStatus !== 'deployed' || !receipt.worktree_cleanup)) {
+  if (receipt.action === 'deploy' && success && !receipt.worktree_cleanup) {
     receipt.worktree_cleanup = runPostDeployWorktreeCleanup(storageCtx, receipt, options);
   }
 
@@ -539,5 +570,6 @@ module.exports = {
   deploy: (root, opts) => deliver(root, 'deploy', opts),
   rollback: (root, opts) => deliver(root, 'rollback', opts),
   deliver,
+  pendingDelivery,
   reconcilePostVerify
 };

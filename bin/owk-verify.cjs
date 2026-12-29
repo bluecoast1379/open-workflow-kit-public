@@ -422,7 +422,8 @@ function persistCheckReceipt(execRoot, storageCtx, check, fingerprints, raw, met
     ticket_id: meta.ticket_id || null,
     commit: meta.commit || null,
     tree_sha: meta.tree_sha || null,
-    ...(meta.adhoc_context ? { adhoc_context: meta.adhoc_context } : {}),
+    ...(meta.release_id ? { release_id: meta.release_id } : {}),
+    ...(meta.adhoc_context ? { adhoc_context: meta.adhoc_context, command_hash: meta.command_hash } : {}),
     suite: check.suite || 'development',
     check_id: check.id,
     kind: check.kind,
@@ -493,6 +494,7 @@ function selectChecks(contract, options = {}) {
   const journey = journeys.select(contract, options);
   if (journey) options = { ...options, checkIds: journey.checks };
   if (options.cmd) {
+    if (options.checkIds?.length) throw new Error('--cmd 与 --check 不能合用');
     const adhoc = {
       id: options.checkId || 'adhoc-cmd',
       kind: 'command',
@@ -507,6 +509,8 @@ function selectChecks(contract, options = {}) {
   let list = (contract.verify?.checks || []).filter(c => (c.suite || 'development') === suite);
   if (options.checkIds && options.checkIds.length) {
     const wanted = new Set(options.checkIds);
+    const unknown = [...wanted].filter(id => !list.some(c => c.id === id));
+    if (unknown.length) throw new Error('未知检查项 (' + suite + '): ' + unknown.join(', '));
     list = list.filter(c => wanted.has(c.id));
   }
   return list;
@@ -534,9 +538,22 @@ function upsertIndexEntry(storageCtx, receipt) {
     finished_at: receipt.finished_at || receipt.started_at
   };
   const pos = idx.runs.findIndex(r => r.run_id === receipt.run_id);
-  if (pos >= 0) idx.runs[pos] = nextEntry;
-  else idx.runs.push(nextEntry);
+  // Host completions arrive independently of the order in which they began.
+  if (pos >= 0) idx.runs.splice(pos, 1);
+  idx.runs.push(nextEntry);
   saveIndex(storageCtx, idx);
+}
+
+function waitingFor(r, check, fp, releaseId) {
+  return r.status === 'waiting_host' && check.binding?.type === 'host' &&
+    r.check_id === check.id && r.suite === check.suite &&
+    (r.release_id || null) === (releaseId || null) &&
+    r.input_fingerprint === fp.input_fingerprint && r.environment_fingerprint === fp.environment_fingerprint;
+}
+
+function pendingId(ctx, contract, suite, snapshot) {
+  if (!contract.release) return null;
+  return require('./owk-release.cjs').pendingDelivery(ctx, contract, suite, snapshot)?.release_id || null;
 }
 
 async function run(root, options = {}) {
@@ -564,7 +581,16 @@ async function run(root, options = {}) {
 
   return io.locked(storageCtx.v3Root, async () => {
     const snapshot = io.sourceSnapshot(execRoot);
-    const existingReceipts = loadAllReceipts(storageCtx);
+    const fullSuite = !options.cmd && !options.checkIds?.length && !options.journey;
+    const releaseId = fullSuite ? pendingId(storageCtx, contract, suite, snapshot) : null;
+    if (options.releaseId && options.releaseId !== releaseId) {
+      return { operation: 'verify', suite, passed: false, checks: [], message: '发布基线已变化，停止回写', exit_code: 3 };
+    }
+    const existingReceipts = loadAllReceipts(storageCtx).filter(r =>
+      r.suite === suite && (!releaseId || r.release_id === releaseId) &&
+      (!loaded.zero_config || (r.ticket_id === (options.ticket || null) &&
+        r.commit === snapshot.commit && r.tree_sha === snapshot.tree_sha &&
+        r.command_hash === io.hash(options.cmd))));
     const results = [];
     const incidentIds = [];
     const hardeningAlerts = [];
@@ -572,7 +598,7 @@ async function run(root, options = {}) {
     for (const check of selected) {
       const fp = computeFingerprints(execRoot, storageCtx, contract, check, snapshot, options);
       // Check for waiting_host pending run
-      const pending = existingReceipts.filter(r => r.check_id === check.id && r.status === 'waiting_host').at(-1);
+      const pending = existingReceipts.find(r => waitingFor(r, check, fp, releaseId));
       if (pending) {
         results.push({
           check_id: check.id,
@@ -625,6 +651,8 @@ async function run(root, options = {}) {
           ticket_id: options.ticket || null,
           commit: snapshot.commit,
           tree_sha: snapshot.tree_sha,
+          release_id: releaseId,
+          command_hash: options.cmd ? io.hash(options.cmd) : null,
           adhoc_context: loaded.zero_config && options.cmd
             ? adhocContext(execRoot, storageCtx, contract, snapshot, options) : null,
           started_at: startedAt
@@ -670,18 +698,9 @@ async function run(root, options = {}) {
     const passed = requiredResults.length > 0 && requiredResults.every(r => r.status === 'pass');
     const exitCode = hasBlocked ? 3 : hasError ? 2 : passed ? 0 : 1;
 
-    // Reconcile pending post-deploy / post-rollback release state automatically
-    let releaseReconciled = null;
-    if (!options.cmd && !options.checkIds?.length && ['post_deploy', 'post_rollback'].includes(suite)) {
-      try {
-        releaseReconciled = require('./owk-release.cjs').reconcilePostVerify(
-          storageCtx,
-          suite,
-          { passed, exit_code: exitCode, checks: results },
-          { execRoot, contract }
-        );
-      } catch {}
-    }
+    const releaseReconciled = releaseId
+      ? require('./owk-release.cjs').reconcilePostVerify(storageCtx, suite, { ...options, execRoot, releaseId })
+      : null;
 
     return {
       schema_version: '3.0',
@@ -716,6 +735,9 @@ async function begin(root, checkId, options = {}) {
   return io.locked(storageCtx.v3Root, async () => {
     const snapshot = io.sourceSnapshot(execRoot);
     const fp = computeFingerprints(execRoot, storageCtx, loaded.contract, check, snapshot, options);
+    const releaseId = pendingId(storageCtx, loaded.contract, check.suite, snapshot);
+    const pending = loadAllReceipts(storageCtx).find(r => waitingFor(r, check, fp, releaseId));
+    if (pending) throw new Error('HOST_ALREADY_PENDING: 请先回传或取消 ' + pending.run_id);
     const runId = `vr-${crypto.randomUUID().slice(0, 12)}`;
     const startedAt = new Date().toISOString();
     const pendingReceipt = {
@@ -729,6 +751,7 @@ async function begin(root, checkId, options = {}) {
       kind: check.kind,
       required: check.required !== false,
       status: 'waiting_host',
+      release_id: releaseId,
       tool: check.binding.tool,
       input_fingerprint: fp.input_fingerprint,
       environment_fingerprint: fp.environment_fingerprint,
@@ -742,6 +765,7 @@ async function begin(root, checkId, options = {}) {
     return {
       schema_version: '3.0',
       operation: 'verify.begin',
+      release_id: releaseId,
       run_id: runId,
       check_id: check.id,
       suite: check.suite,
@@ -751,6 +775,21 @@ async function begin(root, checkId, options = {}) {
       fingerprints: fp,
       exit_code: 0
     };
+  });
+}
+
+async function cancel(root, runId, reason, options = {}) {
+  if (typeof reason !== 'string' || !reason.trim()) throw new Error('取消需要 --reason');
+  const ctx = storage.resolve(options.storageRoot || root);
+  return io.locked(ctx.v3Root, async () => {
+    const file = receiptFile(ctx, runId);
+    const pending = io.readJson(file);
+    if (pending.status !== 'waiting_host') throw new Error('只能取消待回传检查');
+    const receipt = { ...pending, status: 'blocked', failure_class: 'cancelled',
+      finished_at: new Date().toISOString(), summary: io.redact(reason.trim()) };
+    io.atomic(file, receipt);
+    upsertIndexEntry(ctx, receipt);
+    return { operation: 'verify.cancel', receipt, exit_code: 0 };
   });
 }
 
@@ -777,7 +816,9 @@ async function record(root, runId, rawInput, options = {}) {
 
     const afterSnapshot = io.sourceSnapshot(execRoot);
     const afterFp = computeFingerprints(execRoot, storageCtx, loaded.contract, check, afterSnapshot, options);
-    if (afterFp.input_fingerprint !== existing.input_fingerprint ||
+    const releaseId = pendingId(storageCtx, loaded.contract, check.suite, afterSnapshot);
+    if ((existing.release_id || null) !== releaseId ||
+        afterFp.input_fingerprint !== existing.input_fingerprint ||
         afterFp.environment_fingerprint !== existing.environment_fingerprint) {
       evaluatedRaw = { ...evaluatedRaw, status: 'blocked', failure_class: 'input_changed', summary: '宿主验证期间相关源码或配置已变化，需要复验' };
     }
@@ -790,6 +831,7 @@ async function record(root, runId, rawInput, options = {}) {
     }, evaluatedRaw, {
       run_id: existing.run_id,
       ticket_id: existing.ticket_id,
+      release_id: existing.release_id,
       commit: existing.commit,
       tree_sha: existing.tree_sha,
       started_at: existing.started_at
@@ -811,18 +853,9 @@ async function record(root, runId, rawInput, options = {}) {
       incidentId = inc.incident_id;
     }
 
-    // Reconcile release state when a host post_deploy / post_rollback check finishes!
-    let releaseReconciled = null;
-    if (['post_deploy', 'post_rollback'].includes(committed.suite)) {
-      const suiteStatus = status(execRoot, { suite: committed.suite, storageRoot: options.storageRoot });
-      try {
-        releaseReconciled = require('./owk-release.cjs').reconcilePostVerify(storageCtx, committed.suite, {
-          passed: suiteStatus.passed,
-          exit_code: suiteStatus.passed ? 0 : 1,
-          checks: suiteStatus.checks
-        }, { execRoot, contract: loaded.contract });
-      } catch {}
-    }
+    const releaseReconciled = releaseId && existing.release_id === releaseId
+      ? require('./owk-release.cjs').reconcilePostVerify(storageCtx, committed.suite, { ...options, execRoot, releaseId })
+      : null;
 
     const exitCode = committed.status === 'blocked' ? 3 : committed.status === 'error' ? 2 : committed.status === 'pass' ? 0 : 1;
     return {
@@ -846,22 +879,38 @@ function status(root, options = {}) {
   const allReceipts = loadAllReceipts(storageCtx);
   const selected = (contract.verify?.checks || []).filter(c => (c.suite || 'development') === suite);
 
-  const pendingHostChecks = allReceipts
-    .filter(r => r.status === 'waiting_host' && (!options.suite || r.suite === suite))
-    .map(r => ({ run_id: r.run_id, check_id: r.check_id, suite: r.suite, tool: r.tool, started_at: r.started_at }));
+  const releaseId = options.releaseId || pendingId(storageCtx, contract, suite, snapshot);
+  const pendingHostChecks = [];
+  const obsoleteHostChecks = [];
+  const fingerprints = new Map(selected.map(c => [c.id,
+    computeFingerprints(execRoot, storageCtx, contract, c, snapshot, options)]));
+  for (const r of allReceipts) {
+    if (r.status !== 'waiting_host' || r.suite !== suite) continue;
+    const check = selected.find(c => c.id === r.check_id);
+    const active = check && waitingFor(r, check, fingerprints.get(check.id), releaseId);
+    (active ? pendingHostChecks : obsoleteHostChecks).push({
+      run_id: r.run_id, check_id: r.check_id, suite: r.suite, tool: r.tool, started_at: r.started_at
+    });
+  }
 
   const checks = selected.map(check => {
-    const fp = computeFingerprints(execRoot, storageCtx, contract, check, snapshot, options);
-    const matching = allReceipts.filter(r => r.check_id === check.id);
-    const pending = matching.filter(r => r.status === 'waiting_host').at(-1);
+    const fp = fingerprints.get(check.id);
+    const matching = allReceipts.filter(r => r.suite === suite && r.check_id === check.id &&
+      r.status !== 'waiting_host' && (!releaseId || r.release_id === releaseId) &&
+      (r.failure_class !== 'cancelled' || (r.input_fingerprint === fp.input_fingerprint &&
+        r.environment_fingerprint === fp.environment_fingerprint)));
+    const pending = pendingHostChecks.find(r => r.check_id === check.id);
     if (pending) {
       return { check_id: check.id, kind: check.kind, required: check.required !== false, status: 'waiting_host', run_id: pending.run_id, fresh: false, summary: '宿主验证在途，等待 record 回传' };
     }
     const fresh = matching.at(-1);
-    if (isReceiptFresh(fresh, fp, check, execRoot, storageCtx)) {
-      return { check_id: check.id, kind: check.kind, required: check.required !== false, status: fresh.status, run_id: fresh.run_id, fresh: true, summary: fresh.summary, log_ref: fresh.log_ref, artifacts: fresh.artifacts };
+    const matchesDelivery = !options.stepsFinishedAt || (fresh &&
+      fresh.commit === snapshot.commit && fresh.tree_sha === snapshot.tree_sha &&
+      Date.parse(fresh.started_at) >= Date.parse(options.stepsFinishedAt));
+    if (matchesDelivery && isReceiptFresh(fresh, fp, check, execRoot, storageCtx)) {
+      return { check_id: check.id, kind: check.kind, required: check.required !== false, status: fresh.status, failure_class: fresh.failure_class, run_id: fresh.run_id, fresh: true, summary: fresh.summary, log_ref: fresh.log_ref, artifacts: fresh.artifacts };
     }
-    const last = matching.at(-1);
+    const last = fresh;
     return {
       check_id: check.id,
       kind: check.kind,
@@ -875,13 +924,24 @@ function status(root, options = {}) {
 
   // Also include recent ad-hoc receipts for zero-config repos when no contract checks exist
   const adhocRecent = loaded.zero_config
-    ? allReceipts.filter(r => r.suite === suite && r.commit === snapshot.commit && r.tree_sha === snapshot.tree_sha)
+    ? allReceipts.filter(r => r.adhoc_context && r.suite === suite && r.ticket_id === (options.ticket || null) &&
+        r.commit === snapshot.commit && r.tree_sha === snapshot.tree_sha &&
+        (!options.cmd || r.command_hash === io.hash(options.cmd)))
     : [];
 
-  const lastAdhoc = adhocRecent.at(-1);
-  const adhocPassed = lastAdhoc?.status === 'pass' &&
-    lastAdhoc.adhoc_context === adhocContext(execRoot, storageCtx, contract, snapshot, options) &&
-    isReceiptFresh(lastAdhoc, lastAdhoc, {}, execRoot, storageCtx);
+  // In a named ticket a second, different command cannot clear a failed
+  // check. Re-running that check replaces only its own previous outcome.
+  const context = adhocRecent.length && adhocContext(execRoot, storageCtx, contract, snapshot, options);
+  const latest = new Map();
+  for (const r of adhocRecent) {
+    if (r.adhoc_context === context && r.command_hash) latest.set(options.ticket ? r.command_hash : 'latest', r);
+  }
+  // A gate may require an additional command, but never narrow the ticket to
+  // that one success. A filtered status query is informational only.
+  const expected = options.expectedCommand && io.hash(options.expectedCommand);
+  const adhocPassed = latest.size > 0 && adhocRecent.at(-1).adhoc_context === context &&
+    (!expected || [...latest.values()].some(r => r.command_hash === expected)) &&
+    [...latest.values()].every(r => r.status === 'pass' && isReceiptFresh(r, r, {}, execRoot, storageCtx));
   const requiredChecks = checks.filter(c => c.required);
   const passed = requiredChecks.length > 0
     ? requiredChecks.every(c => c.status === 'pass') && pendingHostChecks.length === 0
@@ -898,6 +958,7 @@ function status(root, options = {}) {
     suite,
     passed,
     pending_host_checks: pendingHostChecks,
+    obsolete_host_checks: obsoleteHostChecks,
     journeys: journeys.report(contract, checks, suite),
     checks,
     adhoc_receipts: adhocRecent.map(r => ({ run_id: r.run_id, check_id: r.check_id, status: r.status, summary: r.summary, finished_at: r.finished_at })),
@@ -908,6 +969,7 @@ function status(root, options = {}) {
 module.exports = {
   run,
   begin,
+  cancel,
   record,
   status,
   computeFingerprints,
