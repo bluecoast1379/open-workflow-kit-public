@@ -1,6 +1,6 @@
 {
   "name": "open-workflow-kit",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "private": true,
   "description": "面向多 Agent 的确定性软件工程闭环底座：6 个编号入口、托管 Worktree、跨 Agent 实测证据、异构对抗审查、多组件安全发布与教训硬化。",
   "keywords": [
@@ -68,7 +68,7 @@
     "check:links": "node bin/check-markdown-links.cjs",
     "check:doc-hygiene": "node bin/check-doc-hygiene.cjs && node test/doc-hygiene.cjs",
     "check:api": "node test/api-runner.cjs",
-    "check:v3": "node test/workflow-v34.cjs && node test/workflow-v3.cjs && node test/hardening-v3.cjs && node test/smoke-loop-v3.cjs && node test/install-v3.cjs && node test/workflow-documents-v3.cjs && node test/workflow-storage-v3.cjs",
+    "check:v3": "node test/workflow-v341.cjs && node test/workflow-v34.cjs && node test/workflow-v3.cjs && node test/hardening-v3.cjs && node test/smoke-loop-v3.cjs && node test/install-v3.cjs && node test/workflow-documents-v3.cjs && node test/workflow-storage-v3.cjs",
     "check:architecture": "node bin/check-capabilities.cjs && node bin/check-architecture.cjs && node test/data-codec.cjs",
     "check:release-security": "node test/release-security-v3.cjs && node test/source-links.cjs",
     "check:secrets": "node bin/check-release-secrets.cjs --root . --mode worktree",
